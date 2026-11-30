@@ -23,6 +23,8 @@
   - Instead of discarding computed values when `history=false` we could just track the running max/mean somehow
   - The `reset!` call in `minimize!` potentially reruns the AD prep, maybe there is a better way of doing this?
   - MatrixOperator(H) takes the matrix's eltype, so a Float64 H with a Float32 x gives a Float64 operator and promotes every product. Convert when they differ: MatrixOperator(convert(AbstractMatrix{eltype(x)}, H)).
+  - GPU support (and general device abstractvector support)
+    - Definitely some things need to change in Lanczos
 
 # Method Additions
 - Randomized coordinate projection (ARC and/or R-SFN)

@@ -48,15 +48,15 @@ mutable struct Newton{R<:AbstractFloat, Q<:AbstractQuasiNewtonSolver, F} <: Abst
     # Returns
     - `Newton` instance
     """
-    function Newton{R}(dim::Int;
-                                solver::Solver=NewtonSolver,
-                                type::Type{<:AbstractVector{R}}=Vector{R},
-                                M::Union{Nothing,Real}=0,
-                                η::Real=1, η₋::Real=1//2,
-                                linesearch::Function=backtrack_armijo,
-                                atol::Real=1e-5, rtol::Real=1e-6,
-                                kwargs...
-        ) where {R<:AbstractFloat, Solver}
+    function Newton(dim::Int;
+                    solver::Type{<:AbstractQuasiNewtonSolver} = NewtonSolver,
+                    type::Type{<:AbstractVector{R}} = Vector{Float64},
+                    M::Union{Nothing,Real} = 0,
+                    η::Real = 1, η₋::Real = 1//2,
+                    linesearch = backtrack_armijo,
+                    atol::Real = 1e-5, rtol::Real = 1e-6,
+                    kwargs...
+    ) where {R<:AbstractFloat}
 
         # Hessian Lipschitz constant
         if isnothing(M)
@@ -80,8 +80,6 @@ mutable struct Newton{R<:AbstractFloat, Q<:AbstractQuasiNewtonSolver, F} <: Abst
     end
 end
 
-Newton(dim::Int; kwargs...) = Newton{Float64}(dim; kwargs...)
-
 """
 Perform setup operations before beginning optimization process.
 
@@ -97,10 +95,7 @@ Perform setup operations before beginning optimization process.
 # Returns
 - `nothing`
 """
-@inline function setup!(opt::Newton,
-                        x::S,
-                        obj::Objective
-    ) where {R<:AbstractFloat, S<:AbstractVector{R}}
+function setup!(opt::Newton, x::AbstractVector{R}, obj::Objective) where {R<:AbstractFloat}
 
     # Estimate regularization
     if isnan(opt.M)
@@ -122,7 +117,7 @@ Compute regularization parameter for Newton optimizer.
 # Returns
 - `λ::Real`: Regularization parameter
 """
-@inline function regularizer(opt::Newton, M::Real, g_norm::R) where {R}
+function regularizer(opt::Newton, M::Real, g_norm::R) where {R}
     return iszero(M) ? zero(R) : clamp(sqrt(R(M)*g_norm), eps(R), R(1e32))
 end
 
@@ -151,7 +146,7 @@ struct NewtonSolver{S<:AbstractVector, R<:AbstractFloat} <: AbstractQuasiNewtonS
     # Returns
     - `NewtonSolver` instance with correct Krylov solver
     """
-    function NewtonSolver{S}(dim::Int; krylov_order::Int=0) where {R<:AbstractFloat, S<:AbstractVector{R}}
+    function NewtonSolver{S}(dim::Int; krylov_order::Int = 0) where {R<:AbstractFloat, S<:AbstractVector{R}}
 
         workspace = MinresWorkspace(dim, dim, S)
 
@@ -176,11 +171,11 @@ Compute a single Newton step using `NewtonSolver`.
 """
 function step!(opt::Newton,
                 solver::NewtonSolver,
-                x::S,
+                x::AbstractVector{R},
                 obj::Objective,
                 stats::QuasiNewtonStats;
-                timer::Runtimer=Runtimer()
-    ) where {R<:AbstractFloat, S<:AbstractVector{R}}
+                timer::Runtimer = Runtimer()
+) where {R<:AbstractFloat}
 
     # Regularization
     λ = regularizer(opt, opt.M, obj.g_norm)
@@ -197,7 +192,8 @@ function step!(opt::Newton,
 
     # Solve
     krylov_solve!(solver.workspace, obj.H, obj.g;
-                    λ=λ, itmax=solver.krylov_order, timemax=remaining(timer), atol=atol, rtol=rtol, history=stats.history)
+                    λ = λ, itmax = solver.krylov_order, timemax = remaining(timer),
+                    atol = atol, rtol = rtol, history = stats.history)
     p = solution(solver.workspace)
 
     # Record Hessian products
@@ -207,7 +203,7 @@ function step!(opt::Newton,
     η, M, status = opt.linesearch!(opt, p, x, obj, stats)
 
     # Stats
-    record!(stats; reg_val=M, krylov_iters=iteration_count(solver.workspace),
+    record!(stats; reg_val=M, krylov_iters = iteration_count(solver.workspace),
             res_norm=stats.history ? statistics(solver.workspace).residuals[end] : nothing)
 
     # Update
@@ -225,11 +221,11 @@ end
 """
 """
 function fixed_step!(opt::Newton,
-                        p::S,
-                        x::S,
+                        p::AbstractVector{R},
+                        x::AbstractVector{R},
                         obj::Objective,
                         stats::QuasiNewtonStats
-    ) where {R<:AbstractFloat, S<:AbstractVector{R}}
+) where {R<:AbstractFloat}
 
     return opt.η, opt.M, true
 end
@@ -252,11 +248,11 @@ Perform a backtracking Armijo line search.
 - `status::Bool`: Always returns `true`
 """
 function backtrack_armijo(opt::Newton,
-                            p::S,
-                            x::S,
+                            p::AbstractVector{R},
+                            x::AbstractVector{R},
                             obj::Objective,
                             stats::QuasiNewtonStats
-    ) where {R<:AbstractFloat, S<:AbstractVector{R}}
+) where {R<:AbstractFloat}
 
     # Setup
     status = false

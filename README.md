@@ -70,11 +70,10 @@ will export four in-place optimization routines: `minimize!`, `newton!`, `rsfn!`
 First, we consider the following example of minimizing a simple least-squares problem with Newton's method.
 ```julia
 using LinearAlgebra # for norm
-using SciMLOperators: MatrixOperator # for Hessian
 
 m = 100; n = 50 # problem size
 
-A = randn(m,n) # random data
+A = randn(m, n) # random data
 b = A*randn(n) # random rhs
 
 f(x) = 0.5*norm(A*x-b)^2 # objective function
@@ -82,41 +81,38 @@ function fg!(g, x) # computes gradient in-place and returns objective function
 	g .= A'*(A*x - b)
 	return f(x)
 end
-H(x) = MatrixOperator(A'*A) # Hessian
+H = A'*A # Hessian
 
 stats = minimize!(Newton, randn(n), f, fg!, H;
-        					max_iter=100,
-        					max_time=60,
-        					M=0,
-        					history=true)
-
-show(stats)
+                    M = 0, max_iter = 100, max_time = 10, history=true)
 #=
+##################################
 Converged:                    true
 Iterations:                      1
-Runtime (s):             6.72e-02
-Minimum:                  1.56e-12
-Gradient Norm:            1.52e-05
+Runtime (s):              5.14e-05
+Minimum:                  8.58e-09
+Gradient Norm:            6.32e-04
 
 Evaluations:
-      Total:                    36
-   Function:                     3
-   Gradient:                     2
-    Hessian:                    31
+    Total:                      34
+    Function:                    3
+    Gradient:                    2
+    Hessian:                    29
 
-Residual Norm:
-          Max:            0.00e+00
-          Avg:            0.00e+00
-
-Regularization:
-          Max:            0.00e+00
-          Avg:            0.00e+00
+Est. Hessian Lipschitz Constant:
+    Max:                  0.00e+00
+    Avg:                  0.00e+00
 
 Krylov Iterations:
-          Max:            3.10e+01
-          Avg:            3.10e+01
+    Max:                        29
+    Avg:                  2.90e+01
 
-Status:                  Nominal
+Residual Norm:
+    Max:                  6.32e-04
+    Avg:                  6.32e-04
+
+Status:                    Nominal
+##################################
 =#
 ```
 
@@ -135,38 +131,36 @@ function rosenbrock(x) # objective function
 end
 
 stats = minimize!(RSFN, zeros(10), rosenbrock, AutoEnzyme();
-					max_iter=100,
-					max_time=60,
-					M=1e-8,
-					history=true)
-
-show(stats)
+                    M = 1e-8,
+                    max_iter = 100, max_time = 10, history = true)
 #=
+##################################
 Converged:                    true
-Iterations:                     30
-Runtime (s):             1.68e-04
-Minimum:                  7.04e-14
-Gradient Norm:            1.58e-06
+Iterations:                     32
+Runtime (s):              1.60e-03
+Minimum:                  4.08e-15
+Gradient Norm:            3.80e-07
 
 Evaluations:
-      Total:                   315
-   Function:                    80
-   Gradient:                    31
-    Hessian:                   204
+    Total:                     380
+    Function:                  129
+    Gradient:                   33
+    Hessian:                   218
 
-Residual Norm:
-          Max:            6.30e+00
-          Avg:            1.03e+00
-
-Regularization:
-          Max:            4.79e-07
-          Avg:            9.81e-08
+Est. Hessian Lipschitz Constant:
+    Max:                  4.00e-01
+    Avg:                  3.64e-02
 
 Krylov Iterations:
-          Max:            1.00e+01
-          Avg:            6.80e+00
+    Max:                        10
+    Avg:                  7.06e+00
 
-Status:                  Nominal
+Residual Norm:
+    Max:                  1.03e+01
+    Avg:                  1.26e+00
+
+Status:                    Nominal
+##################################
 =#
 ```
 

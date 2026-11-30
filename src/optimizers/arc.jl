@@ -51,18 +51,18 @@ mutable struct ARC{R<:AbstractFloat, Q<:AbstractQuasiNewtonSolver} <: AbstractQu
     # Returns
     - `ARC` instance
     """
-    function ARC{R}(dim::Int;
-                            solver::Solver=ARCSolver,
-                            type::Type{<:AbstractVector{R}}=Vector{R},
-                            M::Real=10,
-                            η1::Real=1//10,
-                            η2::Real=3//4,
-                            γ1::Real=1//10,
-                            γ2::Real=5,
-                            atol::Real=1e-5,
-                            rtol::Real=1e-6,
-                            kwargs...
-        ) where {R<:AbstractFloat, Solver}
+    function ARC(dim::Int;
+                    solver::Type{<:AbstractQuasiNewtonSolver} = ARCSolver,
+                    type::Type{<:AbstractVector{R}} = Vector{Float64},
+                    M::Real = 10,
+                    η1::Real = 1//10,
+                    η2::Real = 3//4,
+                    γ1::Real = 1//10,
+                    γ2::Real = 5,
+                    atol::Real = 1e-5,
+                    rtol::Real = 1e-6,
+                    kwargs...
+    ) where {R<:AbstractFloat}
 
         @assert 0 < M
         @assert 0 < η1 < η2 < 1
@@ -73,8 +73,6 @@ mutable struct ARC{R<:AbstractFloat, Q<:AbstractQuasiNewtonSolver} <: AbstractQu
         return new{R, typeof(solver_)}(solver_, R(M), R(η1), R(η2), R(γ1), R(γ2), R(atol), R(rtol))
     end
 end
-
-ARC(dim::Int; kwargs...) = ARC{Float64}(dim; kwargs...)
 
 """
 Perform setup operations before beginning optimization process.
@@ -91,7 +89,7 @@ Perform setup operations before beginning optimization process.
 # Returns
 - `nothing`
 """
-@inline function setup!(opt::ARC, x::S, obj::Objective) where {R<:AbstractFloat, S<:AbstractVector{R}}
+function setup!(opt::ARC, x::AbstractVector{R}, obj::Objective) where {R<:AbstractFloat}
     return nothing
 end
 
@@ -127,8 +125,9 @@ struct ARCSolver{S<:AbstractVector, R<:AbstractFloat} <: AbstractQuasiNewtonSolv
     - `ARCSolver` instance with precomputed shifts and workspace
     """
     function ARCSolver{S}(dim::Int;
-                        num_shifts::Int=61,
-                        krylov_order::Int=0) where {R<:AbstractFloat, S<:AbstractVector{R}}
+                        num_shifts::Int = 61,
+                        krylov_order::Int = 0
+    ) where {R<:AbstractFloat, S<:AbstractVector{R}}
 
         # Shifts
         shifts = exp10.(range(R(-10), R(20), length=num_shifts))
@@ -158,11 +157,11 @@ Compute a single ARC step using `ARCSolver`.
 """
 function step!(opt::ARC,
                 solver::ARCSolver,
-                x::S,
+                x::AbstractVector{R},
                 obj::Objective,
                 stats::QuasiNewtonStats;
-                timer::Runtimer=Runtimer()
-    ) where {R<:AbstractFloat, S<:AbstractVector{R}}
+                timer::Runtimer = Runtimer()
+) where {R<:AbstractFloat}
 
     # Tolerance
     ξ = R(1//100)
@@ -181,13 +180,15 @@ function step!(opt::ARC,
     end
 
     # Solve subproblem
-    krylov_solve!(solver.workspace, obj.H, obj.g, solver.shifts, itmax=solver.krylov_order, timemax=remaining(timer), check_curvature=true, atol=atol, rtol=rtol, callback=cb, history=stats.history)
+    krylov_solve!(solver.workspace, obj.H, obj.g, solver.shifts;
+                    itmax = solver.krylov_order, timemax = remaining(timer), check_curvature = true,
+                    atol = atol, rtol = rtol, callback = cb, history = stats.history)
 
     # Record Hessian products
     obj.H_evals += Aprod_count(solver.workspace) + Atprod_count(solver.workspace)
 
     # Update stats
-    record!(stats; krylov_iters=iteration_count(solver.workspace))
+    record!(stats; krylov_iters = iteration_count(solver.workspace))
 
     # Cubic sub-problem
     res = solver.cache1
@@ -234,7 +235,7 @@ function step!(opt::ARC,
             status = true
 
             # Update stats
-            record!(stats; reg_val=solver.shifts[j], res_norm=solver.workspace.rNorms[j])
+            record!(stats; reg_val = solver.shifts[j], res_norm = solver.workspace.rNorms[j])
 
             # Update
             x .-= X[j]

@@ -8,6 +8,7 @@ using Test
 using QuasiNewton
 
 using LinearAlgebra
+using SciMLOperators
 using DifferentiationInterface
 import Enzyme
 
@@ -26,5 +27,5 @@ Some global utilities
 #=
 Include tests
 =#
-include("hvp_test.jl")
+include("hessian_test.jl")
 include("optimizer_test.jl")

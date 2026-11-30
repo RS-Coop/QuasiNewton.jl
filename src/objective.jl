@@ -19,7 +19,7 @@ Objective function.
 - `g_norm::R`: Gradient norm
 - `eigmin::R`: Estimated smallest algebraic Hessian eigenvalue
 - `f::Function`: Objective function
-- `fg::Function`: In-place gradient function
+- `fg!::Function`: In-place gradient function
 - `H::AbstractSciMLOperator`: Hessian-vector product operator
 """
 mutable struct Objective{R<:AbstractFloat, S<:AbstractVector{R}, F1, F2, O<:AbstractSciMLOperator}
@@ -28,7 +28,7 @@ mutable struct Objective{R<:AbstractFloat, S<:AbstractVector{R}, F1, F2, O<:Abst
     g_norm::R # gradient norm
     eigmin::R # minimum Hessian eigenvalue
     const f::F1 # objective function
-    const fg::F2 # objective function + in-place gradient
+    const fg!::F2 # objective function + in-place gradient
     const H::O # Hessian operator
     f_evals::Int # function evaluations
     g_evals::Int # gradient evaluations
@@ -37,21 +37,21 @@ end
 
 dim(obj::Objective) = length(obj.g)
 
-function Objective(::Type{R}, dim::Int, f::F1, fg::F2, H::O) where {R<:AbstractFloat, F1, F2, O<:AbstractSciMLOperator}
-    return Objective(Vector{R}(undef, dim), f, fg, H)
+function Objective(::Type{R}, dim::Int, f::F1, fg!::F2, H::O) where {R<:AbstractFloat, F1, F2, O<:AbstractSciMLOperator}
+    return Objective(Vector{R}(undef, dim), f, fg!, H)
 end
 
-function Objective(x::S, f::F1, fg::F2, H::O) where {R<:AbstractFloat, S<:AbstractVector{R}, F1, F2, O<:AbstractSciMLOperator}
-    return Objective(R(NaN), similar(x), R(NaN), zero(R), f, fg, H, 0, 0, 0)
+function Objective(x::S, f::F1, fg!::F2, H::O) where {R<:AbstractFloat, S<:AbstractVector{R}, F1, F2, O<:AbstractSciMLOperator}
+    return Objective(R(NaN), similar(x), R(NaN), zero(R), f, fg!, H, 0, 0, 0)
 end
 
 """
 Matrix-based Hessian construction.
 """
-function Objective(x, f, fg, H::AbstractMatrix)
+function Objective(x, f, fg!, H::AbstractMatrix)
     H = MatrixOperator(H)
 
-    return Objective(x, f, fg, H)
+    return Objective(x, f, fg!, H)
 end
 
 """
@@ -59,7 +59,7 @@ Function-based Hessian construction.
 
 NOTE: FunctionOperator holds callers x (is that a problem?)
 """
-function Objective(x, f, fg, hvp!)
+function Objective(x, f, fg!, hvp!)
     Hop(w, v, u, p, t) = (hvp!(w, v, u); w)
     Hop(v, u, p, t) = (w = similar(v); hvp!(w, v, u); w)
 
@@ -70,7 +70,7 @@ function Objective(x, f, fg, hvp!)
                          issymmetric = true,
                          ishermitian = true)
 
-    return Objective(x, f, fg, H)
+    return Objective(x, f, fg!, H)
 end
 
 """
@@ -78,11 +78,11 @@ AD-based Hessian construction.
 """
 function Objective(x, f, ad_backend)
     prep = prepare_gradient(f, ad_backend, x)
-    fg = (g,x) -> value_and_gradient!(f, g, prep, ad_backend, x)[1]
+    fg! = (g,x) -> value_and_gradient!(f, g, prep, ad_backend, x)[1]
 
     H = ADHessianOperator(f, x, ad_backend)
 
-    return Objective(x, f, fg, H)
+    return Objective(x, f, fg!, H)
 end
 
 """
@@ -95,9 +95,9 @@ end
 
 """
 """
-function update!(obj::Objective, x::S) where {S<:AbstractVector{<:AbstractFloat}}
-    obj.f_val = obj.fg(obj.g, x)
-    obj.g_norm = twonorm(obj.g)
+function update!(obj::Objective, x::S) where {R<:AbstractFloat, S<:AbstractVector{R}}
+    obj.f_val = R(obj.fg!(obj.g, x))
+    obj.g_norm = R(twonorm(obj.g))
     obj.f_evals += 1
     obj.g_evals += 1
     SciMLOperators.update_coefficients!(obj.H, x, nothing, nothing)
@@ -120,7 +120,7 @@ end
 # Hessian Lipschitz estimation
 #########################################################
 
-function estimate_M(x::AbstractVector{R}, obj::Objective; samples::Int=1) where {R<:AbstractFloat}
+function estimate_M(x::AbstractVector{R}, obj::Objective; samples::Int = 1) where {R<:AbstractFloat}
     h = cbrt(eps(R))*max(one(R), norm(x))
     ζ, xp, g2, y = similar(x), similar(x), similar(x), similar(x)
 
@@ -143,9 +143,11 @@ function estimate_M!(ζ::AbstractVector{R}, x::AbstractVector{R}, obj::Objective
 end
 
 function _estimate_M!(ζ::AbstractVector{R}, xp::AbstractVector{R}, g2::AbstractVector{R}, y::AbstractVector{R},
-                        x::AbstractVector{R}, obj::Objective, h::R) where {R<:AbstractFloat}
+                        x::AbstractVector{R}, obj::Objective, h::R
+) where {R<:AbstractFloat}
+
     @. xp = x + h*ζ
-    obj.fg(g2, xp); obj.f_evals += 1; obj.g_evals += 1
+    obj.fg!(g2, xp); obj.f_evals += 1; obj.g_evals += 1
     mul!(y, obj.H, ζ); obj.H_evals += 1
     @. g2 = g2 - obj.g - h*y
 

@@ -52,7 +52,10 @@ mutable struct QuasiNewtonStats{R<:AbstractFloat}
     end
 end
 
-function record!(stats::QuasiNewtonStats; f_val=nothing, g_norm=nothing, reg_val=nothing, krylov_iters=nothing, res_norm=nothing)
+function record!(stats::QuasiNewtonStats;
+                    f_val = nothing, g_norm = nothing, reg_val = nothing,
+                    krylov_iters = nothing, res_norm = nothing
+)
     _record!(stats.function_values, f_val, stats.history, true)
     _record!(stats.gradient_norms, g_norm, stats.history, true)
     _record!(stats.regularization_values, reg_val, stats.history, false)
@@ -83,28 +86,28 @@ function Base.show(io::IO, ::MIME"text/plain", stats::QuasiNewtonStats)
     println(io)
 
     @printf(io, "Evaluations:\n")
-    @printf(io, "      Total:             %9d\n", stats.function_evals + stats.gradient_evals + stats.hessian_evals)
-    @printf(io, "   Function:             %9d\n", stats.function_evals)
-    @printf(io, "   Gradient:             %9d\n", stats.gradient_evals)
+    @printf(io, "    Total:             %9d\n", stats.function_evals + stats.gradient_evals + stats.hessian_evals)
+    @printf(io, "    Function:             %9d\n", stats.function_evals)
+    @printf(io, "    Gradient:             %9d\n", stats.gradient_evals)
     @printf(io, "    Hessian:             %9d\n", stats.hessian_evals)
 
     println(io)
 
     @printf(io, "Est. Hessian Lipschitz Constant:\n")
-    printstat(io, "           Max:", maximum_or_missing(stats.regularization_values))
-    printstat(io, "           Avg:", mean_or_missing(stats.regularization_values))
+    printstat(io, "    Max:", maximum_or_missing(stats.regularization_values))
+    printstat(io, "    Avg:", mean_or_missing(stats.regularization_values))
 
     println(io)
 
     @printf(io, "Krylov Iterations:\n")
-    printstat(io, "              Max:", maximum_or_missing(stats.krylov_iterations))
-    printstat(io, "              Avg:", mean_or_missing(stats.krylov_iterations))
+    printstat(io, "    Max:", maximum_or_missing(stats.krylov_iterations))
+    printstat(io, "    Avg:", mean_or_missing(stats.krylov_iterations))
 
     println(io)
 
     @printf(io, "Residual Norm:\n")
-    printstat(io, "          Max:", maximum_or_missing(stats.residual_norms))
-    printstat(io, "          Avg:", mean_or_missing(stats.residual_norms))
+    printstat(io, "    Max:", maximum_or_missing(stats.residual_norms))
+    printstat(io, "    Avg:", mean_or_missing(stats.residual_norms))
 
     println(io)
 
@@ -139,7 +142,7 @@ struct Runtimer
     limit::Float64
 end
 
-Runtimer(limit::Real=Inf) = Runtimer(time_ns(), Float64(limit))
+Runtimer(limit::Real = Inf) = Runtimer(time_ns(), Float64(limit))
 
 @inline elapsed(t::Runtimer) = 1e-9*(time_ns() - t.start)
 

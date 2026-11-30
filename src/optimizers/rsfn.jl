@@ -6,7 +6,7 @@ Regularized Saddle-Free Newton (R-SFN).
 
 include("lanczos.jl")
 
-export RSFN
+export EigenSolver, LFASolver, RSFN
 
 #########################################################
 # R-SFN Optimizer
@@ -63,15 +63,15 @@ mutable struct RSFN{R<:AbstractFloat, Q<:AbstractQuasiNewtonSolver, F} <: Abstra
     # Returns
     - `RSFN` instance
     """
-    function RSFN{R}(dim::Int;
-                            solver::Solver=LFASolver,
-                            type::Type{<:AbstractVector{R}}=Vector{R},
-                            M::Union{Nothing,Real}=nothing, M₊::Real=10, M₋::Real=1//4,
-                            η::Real=1, η₋::Real=1//2, η_min::Real=1//32,
-                            linesearch::Function=linesearch!,
-                            atol::Real=1e-5, rtol::Real=1e-6,
-                            kwargs...
-        ) where {R<:AbstractFloat, Solver}
+    function RSFN(dim::Int;
+                    solver::Type{<:AbstractQuasiNewtonSolver} = LFASolver,
+                    type::Type{<:AbstractVector{R}}=Vector{Float64},
+                    M::Union{Nothing,Real} = nothing, M₊::Real = 10, M₋::Real = 1//4,
+                    η::Real = 1, η₋::Real = 1//2, η_min::Real = 1//32,
+                    linesearch = linesearch!,
+                    atol::Real = 1e-5, rtol::Real = 1e-6,
+                    kwargs...
+    ) where {R<:AbstractFloat}
 
         # Hessian Lipschitz constant
         if isnothing(M)
@@ -97,8 +97,6 @@ mutable struct RSFN{R<:AbstractFloat, Q<:AbstractQuasiNewtonSolver, F} <: Abstra
     end
 end
 
-RSFN(dim::Int; kwargs...) = RSFN{Float64}(dim; kwargs...)
-
 """
 Perform setup operations before beginning optimization process.
 
@@ -114,10 +112,7 @@ Perform setup operations before beginning optimization process.
 # Returns
 - `nothing`
 """
-@inline function setup!(opt::RSFN,
-                        x::S,
-                        obj::Objective
-    ) where {R<:AbstractFloat, S<:AbstractVector{R}}
+function setup!(opt::RSFN, x::AbstractVector{R}, obj::Objective) where {R<:AbstractFloat}
 
     # Estimate regularization
     if isnan(opt.M)
@@ -139,7 +134,7 @@ Compute regularization parameter for R-SFN.
 # Returns
 - `λ::Real`: Regularization parameter
 """
-@inline function regularizer(opt::RSFN, M::Real, g_norm::R) where {R}
+function regularizer(opt::RSFN, M::Real, g_norm::R) where {R}
     return iszero(M) ? zero(R) : clamp(R(M)*g_norm, eps(R), R(1e32))
 end
 
@@ -170,7 +165,7 @@ struct EigenSolver{S<:AbstractVector, R<:AbstractFloat}  <: AbstractQuasiNewtonS
     # Returns
     - `EigenSolver` instance
     """
-    function EigenSolver{S}(dim::Int; eigenstep::Bool=false) where {R<:AbstractFloat, S<:AbstractVector{R}}
+    function EigenSolver{S}(dim::Int; eigenstep::Bool = false) where {R<:AbstractFloat, S<:AbstractVector{R}}
 
         return new{S, R}(eigenstep, S(undef, dim), S(undef, dim), S(undef, dim), Matrix{R}(undef, dim, dim))
     end
@@ -193,11 +188,11 @@ Compute a single R-SFN step using `EigenSolver`.
 """
 function step!(opt::RSFN,
                 solver::EigenSolver,
-                x::S,
+                x::AbstractVector{R},
                 obj::Objective,
                 stats::QuasiNewtonStats;
-                timer::Runtimer=Runtimer()
-    ) where {R<:AbstractFloat, S<:AbstractVector{R}}
+                timer::Runtimer = Runtimer()
+) where {R<:AbstractFloat}
 
     # Eigendecomposition
     E = eigen!(Symmetric(Matrix!(solver.H_cache, obj.H)))
@@ -273,8 +268,8 @@ mutable struct LFASolver{S<:AbstractVector, R<:AbstractFloat}  <: AbstractQuasiN
     const dec_depth::R # krylov depth reduction factor
     const eigenstep::Bool # add eigenstep in negative eigenspace
     const p::S # search direction
-    const cache1::S # temporary memory
-    const cache2::S # temporary memory
+    const cache1::Vector{R} # temporary memory
+    const cache2::Vector{R} # temporary memory
     const workspace::LanczosWorkspace{R} # lanczos workspace
 
     """
@@ -294,14 +289,14 @@ mutable struct LFASolver{S<:AbstractVector, R<:AbstractFloat}  <: AbstractQuasiN
     - `LFASolver` instance
     """
     function LFASolver{S}(dim::Int;
-                        depth::Int=2,
-                        adapt::Bool=true,
-                        max_depth::Int=dim,
-                        min_depth::Int=2,
-                        inc_depth::Real=2.0,
-                        dec_depth::Real=0.5,
-                        eigenstep::Bool=true
-        ) where {R<:AbstractFloat, S<:AbstractVector{R}}
+                        depth::Int = 2,
+                        adapt::Bool = true,
+                        max_depth::Int = dim,
+                        min_depth::Int = 2,
+                        inc_depth::Real = 2.0,
+                        dec_depth::Real = 0.5,
+                        eigenstep::Bool = true
+    ) where {R<:AbstractFloat, S<:AbstractVector{R}}
 
         @assert 1 ≤ depth ≤ dim
 
@@ -317,7 +312,7 @@ mutable struct LFASolver{S<:AbstractVector, R<:AbstractFloat}  <: AbstractQuasiN
 
         workspace = LanczosWorkspace{R}(dim, max_depth)
 
-        return new{S, R}(depth, min_depth, max_depth, inc_depth, dec_depth, eigenstep, S(undef, dim), S(undef, max_depth), S(undef, max_depth), workspace)
+        return new{S, R}(depth, min_depth, max_depth, inc_depth, dec_depth, eigenstep, S(undef, dim), Vector{R}(undef, max_depth), Vector{R}(undef, max_depth), workspace)
     end
 end
 
@@ -339,11 +334,11 @@ Compute a single R-SFN step using `LFASolver`.
 """
 function step!(opt::RSFN,
                 solver::LFASolver,
-                x::S,
+                x::AbstractVector{R},
                 obj::Objective,
                 stats::QuasiNewtonStats;
-                timer::Runtimer=Runtimer()
-    ) where {R<:AbstractFloat, S<:AbstractVector{R}}
+                timer::Runtimer = Runtimer()
+) where {R<:AbstractFloat}
 
     # Hermitian Lanczos: Unitary tridiagonalization
     Q, T, βₖ₊₁, status = lanczos(solver.workspace, obj.H, obj.g, solver.depth;
@@ -462,10 +457,10 @@ mutable struct BlockLFASolver{S<:AbstractVector, R<:AbstractFloat}  <: AbstractQ
     - `BlockLFASolver` instance
     """
     function BlockLFASolver{S}(dim::Int;
-                            type::Type{<:AbstractVector{<:AbstractFloat}}=Vector{Float64},
-                            depth::Int=ceil(Int, log2(dim)),
-                            block_size::Int=2,
-                            enrichment::Bool=false) where {R<:AbstractFloat, S<:AbstractVector{R}}
+                                depth::Int = ceil(Int, log2(dim)),
+                                block_size::Int = 2,
+                                enrichment::Bool = false
+    ) where {R<:AbstractFloat, S<:AbstractVector{R}}
 
         if block_size > dim
             block_size = min(dim÷depth, block_size)
@@ -493,11 +488,11 @@ Compute a single R-SFN step using `BlockLFASolver`.
 """
 function step!(opt::RSFN,
                 solver::BlockLFASolver,
-                x::S,
+                x::AbstractVector{R},
                 obj::Objective,
                 stats::QuasiNewtonStats;
-                timer::Runtimer=Runtimer()
-    ) where {R<:AbstractFloat, S<:AbstractVector{R}}
+                timer::Runtimer = Runtimer()
+) where {R<:AbstractFloat}
 
     error("Block LFA not implemented")
 
@@ -549,12 +544,12 @@ end
 """
 """
 function fixed_step!(opt::RSFN,
-                        x::S,
+                        x::AbstractVector{R},
                         p!::F,
                         obj::Objective,
                         stats::QuasiNewtonStats;
-                        timer::Runtimer=Runtimer()
-    ) where {R<:AbstractFloat, S<:AbstractVector{R}, F}
+                        timer::Runtimer = Runtimer()
+) where {R<:AbstractFloat, F}
 
     M = opt.M
     p, _ = p!(M)
@@ -581,12 +576,12 @@ Perform in-place linesearch on stepsize and/or regularization.
 - `M::Float`: Accepted regularization
 """
 function linesearch!(opt::RSFN,
-                        x::S,
+                        x::AbstractVector{R},
                         p!::F,
                         obj::Objective,
                         stats::QuasiNewtonStats;
-                        timer::Runtimer=Runtimer()
-    ) where {R<:AbstractFloat, S<:AbstractVector{R}, F}
+                        timer::Runtimer = Runtimer()
+) where {R<:AbstractFloat, F}
 
     # Setup
     status = false
@@ -665,12 +660,12 @@ Perform a backtracking Armijo line search.
 - `M::Float`: Accepted regularization
 """
 function backtrack_armijo(opt::RSFN,
-                            x::S,
+                            x::AbstractVector{R},
                             p!::F,
                             obj::Objective,
                             stats::QuasiNewtonStats;
-                            timer::Runtimer=Runtimer()
-    ) where {R<:AbstractFloat, S<:AbstractVector{R}, F}
+                            timer::Runtimer = Runtimer()
+) where {R<:AbstractFloat, F}
 
     # Setup
     status = false

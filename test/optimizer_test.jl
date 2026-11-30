@@ -9,7 +9,7 @@ Tests for functionality found in src/optimizer.jl
 if run_all || "optimizer" in ARGS
     @testset "Optimizer" begin
 
-        #Test objective function
+        # Test objective function
         function rosenbrock(x)
             res = 0.0
             for i = 1:size(x,1)-1
@@ -19,33 +19,42 @@ if run_all || "optimizer" in ARGS
         end
 
         dim = 2
+        max_iter = 100
+        max_time = 20.0
 
-        #Newton
-        #NOTE: This will fail, so maybe there is a better test where all succeed.
+        # Newton
         @testset "Newton" begin
             x = zeros(dim)
 
-            @test_nowarn optimize!(x, rosenbrock, Val(:newton), AutoEnzyme(); itmax=100, time_limit=Inf, M=0.)
+            @test_nowarn minimize!(Newton, x, rosenbrock, AutoEnzyme();
+                                    M = 0,
+                                    max_iter = max_iter, max_time = max_time,
+                                    rtol = 0, atol = 1e-8)
 
-            @test x ≈ ones(dim) atol=1e-5
+            @test x ≈ ones(dim) atol = 1e-5
         end
 
-        #R-SFN
+        # R-SFN
         @testset "R-SFN" begin
             x = zeros(dim)
 
-            @test_nowarn optimize!(x, rosenbrock, Val(:rsfn), AutoEnzyme(); itmax=100, time_limit=Inf, M=1e-8, solver=QuasiNewton.EigenSolver)
+            @test_nowarn minimize!(RSFN, x, rosenbrock, AutoEnzyme();
+                                    M = 1e-8, solver = EigenSolver,
+                                    max_iter = max_iter, max_time = max_time,
+                                    rtol = 0, atol = 1e-8)
 
-            @test x ≈ ones(dim) atol=1e-5
+            @test x ≈ ones(dim) atol = 1e-5
         end
 
-        #ARC
+        # ARC
         @testset "ARC" begin
             x = zeros(dim)
 
-            @test_nowarn optimize!(x, rosenbrock, Val(:arc), AutoEnzyme(); itmax=100, time_limit=Inf)
+            @test_nowarn minimize!(ARC, x, rosenbrock, AutoEnzyme();
+                                    max_iter = max_iter, max_time = max_time,
+                                    rtol = 0, atol = 1e-8)
 
-            @test x ≈ ones(dim) atol=1e-5
+            @test x ≈ ones(dim) atol = 1e-5
         end
     end
 end

@@ -22,7 +22,7 @@ end
 
 """
 """
-function lanczos(Z, ω::S, k::Int; kwargs...) where {R, S<:AbstractVector{R}}
+function lanczos(Z, ω::AbstractVector{R}, k::Int; kwargs...) where {R<:AbstractFloat}
 
     m, n = size(Z)
 	m == n || throw(DimensionMismatch("Lanczos requires a square operator"))
@@ -46,9 +46,9 @@ Scalar Lanczos process.
 - `k::Int`: Krylov subspace depth
 - `reorthogonalize::Bool`: Whether to perform partial reorthogonalization.
 """
-function lanczos(workspace::LanczosWorkspace{R}, Z, ω::S, k::Int;
-                    reorthogonalize::Bool=false, timer::Runtimer=Runtimer()
-    ) where {R, S<:AbstractVector{R}}
+function lanczos(workspace::LanczosWorkspace{R}, Z, ω::AbstractVector{R}, k::Int;
+                    reorthogonalize::Bool = false, timer::Runtimer = Runtimer()
+) where {R<:AbstractFloat}
 
 	m, n = size(Z)
 	m == n || throw(DimensionMismatch("Lanczos requires a square operator"))
@@ -131,9 +131,9 @@ Block Lanczos process.
 - `k::Int`: Krylov subspace depth
 - `reorthogonalize::Bool`: Whether to perform partial reorthogonalization.
 """
-function block_lanczos(Z::M1, Ω::M2, k::Int;
-                        reorthogonalize::Bool=false
-    ) where {R<:AbstractFloat, M1<:AbstractMatrix{R}, M2<:AbstractMatrix{R}}
+function block_lanczos(Z, Ω::AbstractMatrix{R}, k::Int;
+                        reorthogonalize::Bool = false
+) where {R<:AbstractFloat}
 
     m, n = size(Z)
 	p, b = size(Ω)
@@ -213,9 +213,9 @@ end
 """
 Potentially an improved Block Lanczos function. Not tested or guaranteed to work at all.
 """
-function block_lanczos_fa(Z::M1, Ω::M2, k::Int;
-                            reorthogonalize::Bool=false
-    ) where {R<:AbstractFloat, M1<:AbstractMatrix{R}, M2<:AbstractMatrix{R}}
+function block_lanczos_fa(Z, Ω::AbstractMatrix{R}, k::Int;
+                            reorthogonalize::Bool = false
+) where {R<:AbstractFloat}
 
     m, n = size(Z)
     p, b = size(Ω)
