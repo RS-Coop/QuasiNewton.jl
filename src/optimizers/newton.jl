@@ -28,54 +28,57 @@ mutable struct Newton{Q<:AbstractQuasiNewtonSolver, R<:AbstractFloat, F} <: Abst
     const η₋::R # linesearch reduction factor
     const atol::R # absolute gradient norm tolerance
     const rtol::R # relative gradient norm tolerance
+
+    """
+    Constructor for `Newton`.
+
+    # Arguments
+    - `dim::Int`: Problem dimension
+    - `posdef::Bool`: Whether Hessian is positive definite (default: `false`)
+    - `M::Float`: Hessian regularization scaling (default: `0.0`)
+    - `linesearch::Function`: Linesearch function (default: `backtrack_armijo`)
+    - `η::Float`: Stepsize in (0,1] (default: `1.0`)
+    - `η₋::Float`: Linesearch reduction factor in (0,1) (default: `0.5`)
+    - `atol::Float`: Absolute gradient norm tolerance (default: `1e-5`)
+    - `rtol::Float`: Relative gradient norm tolerance (default: `1e-6`)
+    - `kwargs`: Keyword arguments passed to solver constructor
+
+    # Returns
+    - `Newton` instance
+    """
+    function Newton{R}(dim::Int;
+                                solver::Solver=NewtonSolver,
+                                posdef::Bool=false,
+                                M::Union{Nothing,Real}=0,
+                                η::Real=1, η₋::Real=1//2,
+                                linesearch::Function=backtrack_armijo,
+                                atol::Real=1e-5, rtol::Real=1e-6,
+                                kwargs...
+        ) where {R<:AbstractFloat, Solver}
+
+        # Hessian Lipschitz constant
+        if isnothing(M)
+            M = NaN
+        else
+            @assert 0 ≤ M
+        end
+
+        # Linesearch parameters
+        if isnothing(linesearch)
+            @assert 0 < η ≤ 1
+            linesearch = fixed_step!
+        else
+            @assert 0 < η₋ < 1
+        end
+
+        # Solver
+        solver_ = solver(dim; posdef=posdef, kwargs...)
+
+        return new{typeof(solver_), R, typeof(linesearch)}(solver, R(M), linesearch, R(η), R(η₋), R(atol), R(rtol))
+    end
 end
 
-"""
-Constructor for `Newton`.
-
-# Arguments
-- `dim::Int`: Problem dimension
-- `posdef::Bool`: Whether Hessian is positive definite (default: `false`)
-- `M::Float`: Hessian regularization scaling (default: `0.0`)
-- `linesearch::Function`: Linesearch function (default: `backtrack_armijo`)
-- `η::Float`: Stepsize in (0,1] (default: `1.0`)
-- `η₋::Float`: Linesearch reduction factor in (0,1) (default: `0.5`)
-- `atol::Float`: Absolute gradient norm tolerance (default: `1e-5`)
-- `rtol::Float`: Relative gradient norm tolerance (default: `1e-6`)
-- `kwargs`: Keyword arguments passed to solver constructor
-
-# Returns
-- `Newton` instance
-"""
-function Newton(dim::Int;
-                            posdef::Bool=false,
-                            M::Union{Nothing,Real}=0,
-                            η::Real=1.0, η₋::Real=0.5,
-                            linesearch::Function=backtrack_armijo,
-                            atol::Real=1e-5, rtol::Real=1e-6,
-                            kwargs...
-    )
-
-    # Hessian Lipschitz constant
-    if isnothing(M)
-        M = NaN
-    else
-        @assert 0 ≤ M
-    end
-
-    # Linesearch parameters
-    if isnothing(linesearch)
-        @assert 0 < η ≤ 1
-        linesearch = fixed_step!
-    else
-        @assert 0 < η₋ < 1
-    end
-
-    # Solver
-    solver = NewtonSolver(dim; posdef=posdef, kwargs...)
-
-    return Newton(solver, M, linesearch, η, η₋, atol, rtol)
-end
+Newton(dim::Int; kwargs...) = Newton{Float64}(dim; kwargs...)
 
 """
 Perform setup operations before beginning optimization process.
@@ -144,13 +147,13 @@ struct NewtonSolver{W<:KrylovWorkspace} <: AbstractQuasiNewtonSolver
     krylov_order::Int # maximum Krylov subspace size
 end
 
-@inline function newton_solver(dim::Int, type::Type{<:AbstractVector{<:AbstractFloat}}, krylov_order::Int, ::Val{true})
+function newton_solver(dim::Int, type::Type{<:AbstractVector{<:AbstractFloat}}, krylov_order::Int, ::Val{true})
     workspace = CgLanczosShiftWorkspace(dim, dim, 1, type)
 
     return NewtonSolver(workspace, true, krylov_order)
 end
 
-@inline function newton_solver(dim::Int, type::Type{<:AbstractVector{<:AbstractFloat}}, krylov_order::Int, ::Val{false})
+function newton_solver(dim::Int, type::Type{<:AbstractVector{<:AbstractFloat}}, krylov_order::Int, ::Val{false})
     workspace = SymmlqWorkspace(dim, dim, type)
 
     return NewtonSolver(workspace, false, krylov_order)

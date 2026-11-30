@@ -39,59 +39,61 @@ mutable struct RSFN{Q<:AbstractQuasiNewtonSolver, R<:AbstractFloat, F} <: Abstra
     const linesearch!::F # linesearch function
     const atol::R # absolute gradient norm tolerance
     const rtol::R # relative gradient norm tolerance
+
+    """
+    Constructor for `RSFN`.
+
+    # Arguments
+    - `dim::Int`: Problem dimension
+    - `solver`: Search direction solver type (default: `LFASolver`)
+    - `M::Float`: Hessian Lipschitz constant (default: `NaN` for auto-estimation)
+    - `η::Float`: Stepsize in (0,1] (default: `1.0`)
+    - `M₊::Float`: M increase factor in [1,∞) (default: `10.0`)
+    - `M₋::Float`: M decrease factor in (0,1] (default: `0.25`)
+    - `η₋::Float`: η decrease factor in (0,1) (default: `0.5`)
+    - `η_min::Float`: Minimum η in (0,1] (default: `2e-5`)
+    - `linesearch::Function`: Optional linesearch function (default: `search_η!`)
+    - `atol::Float`: Absolute gradient norm tolerance (default: `1e-5`)
+    - `rtol::Float`: Relative gradient norm tolerance (default: `1e-6`)
+    - `kwargs`: Keyword arguments passed to solver constructor
+
+    # Returns
+    - `RSFN` instance
+    """
+    function RSFN{R}(dim::Int;
+                            solver::Solver=LFASolver,
+                            M::Union{Nothing,Real}=nothing, M₊::Real=10, M₋::Real=1//4,
+                            η::Real=1, η₋::Real=1//2, η_min::Real=1//32,
+                            linesearch::Function=linesearch!,
+                            atol::Real=1e-5, rtol::Real=1e-6,
+                            kwargs...
+        ) where {R<:AbstractFloat, Solver}
+
+        # Hessian Lipschitz constant
+        if isnothing(M)
+            M = NaN
+        else
+            @assert 0 ≤ M
+        end
+
+        @assert 1 ≤ M₊ && 0 < M₋ ≤ 1
+
+        # Linesearch parameters
+        if isnothing(linesearch)
+            @assert 0 < η ≤ 1
+            linesearch = fixed_step!
+        else
+            @assert 0 < η₋ < 1 && 0 < η_min ≤ 1
+        end
+
+        # Solver
+        solver_ = solver(dim; kwargs...)
+
+        return new{typeof(solver_), R, typeof(linesearch)}(solver_, R(M), R(M₊), R(M₋), R(η), R(η₋), R(η_min), linesearch, R(atol), R(rtol))
+    end
 end
 
-"""
-Constructor for `RSFN`.
-
-# Arguments
-- `dim::Int`: Problem dimension
-- `solver`: Search direction solver type (default: `LFASolver`)
-- `M::Float`: Hessian Lipschitz constant (default: `NaN` for auto-estimation)
-- `η::Float`: Stepsize in (0,1] (default: `1.0`)
-- `M₊::Float`: M increase factor in [1,∞) (default: `10.0`)
-- `M₋::Float`: M decrease factor in (0,1] (default: `0.25`)
-- `η₋::Float`: η decrease factor in (0,1) (default: `0.5`)
-- `η_min::Float`: Minimum η in (0,1] (default: `2e-5`)
-- `linesearch::Function`: Optional linesearch function (default: `search_η!`)
-- `atol::Float`: Absolute gradient norm tolerance (default: `1e-5`)
-- `rtol::Float`: Relative gradient norm tolerance (default: `1e-6`)
-- `kwargs`: Keyword arguments passed to solver constructor
-
-# Returns
-- `RSFN` instance
-"""
-function RSFN(dim::Int;
-                        solver::Solver=LFASolver,
-                        M::Union{Nothing,Real}=nothing, M₊::Real=1e1, M₋::Real=0.25,
-                        η::Real=1.0, η₋::Real=0.5, η_min::Real=2^-5,
-                        linesearch::Function=linesearch!,
-                        atol::Real=1e-5, rtol::Real=1e-6,
-                        kwargs...
-    ) where {Solver}
-
-    # Hessian Lipschitz constant
-    if isnothing(M)
-        M = NaN
-    else
-        @assert 0 ≤ M
-    end
-
-    @assert 1 ≤ M₊ && 0 < M₋ ≤ 1
-
-    # Linesearch parameters
-    if isnothing(linesearch)
-        @assert 0 < η ≤ 1
-        linesearch = fixed_step!
-    else
-        @assert 0 < η₋ < 1 && 0 < η_min ≤ 1
-    end
-
-    # Solver
-    solver_ = solver(dim; kwargs...)
-
-    return RSFN(solver_, M, M₊, M₋, η, η₋, η_min, linesearch, atol, rtol)
-end
+RSFN(dim::Int; kwargs...) = RSFN{Float64}(dim; kwargs...)
 
 """
 Perform setup operations before beginning optimization process.
@@ -299,8 +301,8 @@ function LFASolver(dim::Int;
                     adapt::Bool=true,
                     max_depth::Int=dim,
                     min_depth::Int=2,
-                    inc_depth::R=2.0,
-                    dec_depth::R=0.5,
+                    inc_depth::Real=2.0,
+                    dec_depth::Real=0.5,
                     eigenstep::Bool=true
     ) where {R<:AbstractFloat}
 

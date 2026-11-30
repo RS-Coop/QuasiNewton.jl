@@ -12,9 +12,9 @@ export minimize!
 
 function minimize!(::Type{O}, x::S, obj_args::Vararg{Any,N};
 						max_iter::Int=1000, max_time::Real=Inf, history::Bool=false, opt_kwargs...
-		) where {O<:AbstractQuasiNewtonOptimizer, S<:AbstractVector{<:AbstractFloat}, N}
+		) where {O<:AbstractQuasiNewtonOptimizer, R<:AbstractFloat, S<:AbstractVector{R}, N}
 
-		opt = O(length(x); opt_kwargs...)
+		opt = O{R}(length(x); opt_kwargs...)
 		obj = Objective(x, obj_args...)
 
 		return minimize!(opt, x, obj; max_iter=max_iter, max_time=max_time, history=history)

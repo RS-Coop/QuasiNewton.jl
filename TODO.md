@@ -24,6 +24,7 @@
   - Can methods be less allocating
     - Does multiplication by negative, e.g., Newton -g allocated
     - ARC
+  - Can we make all solvers have inner constructors too, so that the internal type is correctly passed from the type of the optimizer
   - Instead of discarding computed values when `history=false` we could just track the running max/mean somehow
   - The `reset!` call in `minimize!` potentially reruns the AD prep, maybe there is a better way of doing this?
 

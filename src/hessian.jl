@@ -33,7 +33,7 @@ mutable struct ADHessianOperator{F, B, P, R, S<:AbstractVector{R}} <: AbstractSc
 	const _w::S
 end
 
-function ADHessianOperator(f::F, x::AbstractVector{R}, ad_backend::B) where {F, R, B}
+function ADHessianOperator(f::F, x::AbstractVector{<:Real}, ad_backend::B) where {F, B}
     v = similar(x)
     w = similar(x)
 

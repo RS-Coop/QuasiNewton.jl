@@ -13,7 +13,7 @@ Adaptive Regularization with Cubics (ARC) optimizer.
 
 # Fields
 - `solver::ARCSolver`: Subproblem solver for computing search directions
-- `M::Real`: Cubic regularization
+- `M::Float`: Cubic regularization
 - `η1::Float`: ARC acceptance threshold (lower bound)
 - `η2::Float`: ARC acceptance threshold (upper bound for very successful step)
 - `γ1::Float`: Factor to reduce `M` when step unsuccessful
@@ -21,54 +21,56 @@ Adaptive Regularization with Cubics (ARC) optimizer.
 - `atol::Float`: Absolute gradient norm tolerance
 - `rtol::Float`: Relative gradient norm tolerance
 """
-mutable struct ARC{Q<:AbstractQuasiNewtonSolver, R1<:Real, R2<:AbstractFloat} <: AbstractQuasiNewtonOptimizer
+mutable struct ARC{Q<:AbstractQuasiNewtonSolver, R<:AbstractFloat} <: AbstractQuasiNewtonOptimizer
     const solver::Q # search direction solver
-    M::R1 #
-    const η1::R2 #
-    const η2::R2 #
-    const γ1::R2 #
-    const γ2::R2 #
-    const atol::R2 # absolute gradient norm tolerance
-    const rtol::R2 # relative gradient norm tolerance
+    M::R #
+    const η1::R #
+    const η2::R #
+    const γ1::R #
+    const γ2::R #
+    const atol::R # absolute gradient norm tolerance
+    const rtol::R # relative gradient norm tolerance
+
+    """
+    Constructor for `ARC`.
+
+    # Arguments
+    - `dim::Int`: Problem dimension
+    - `M::Real`: Initial cubic regularization (default: `10.0`)
+    - `η1::Float`: ARC lower acceptance threshold (default: `0.1`)
+    - `η2::Float`: ARC upper acceptance threshold (default: `0.75`)
+    - `γ1::Float`: Factor for reducing `M` on unsuccessful step (default: `0.1`)
+    - `γ2::Float`: Factor for increasing `M` on very successful step (default: `5.0`)
+    - `atol::Float`: Absolute gradient norm tolerance (default: `1e-5`)
+    - `rtol::Float`: Relative gradient norm tolerance (default: `1e-6`)
+    - `kwargs...`: Passed to `ARCSolver` constructor
+
+    # Returns
+    - `ARC` instance
+    """
+    function ARC{R}(dim::Int;
+                            solver::Solver=ARCSolver,
+                            M::Real=10,
+                            η1::Real=1//10,
+                            η2::Real=3//4,
+                            γ1::Real=1//10,
+                            γ2::Real=5,
+                            atol::Real=1e-5,
+                            rtol::Real=1e-6,
+                            kwargs...
+        ) where {R<:AbstractFloat, Solver}
+
+        @assert 0 < M
+        @assert 0 < η1 < η2 < 1
+        @assert 0 < γ1 < 1 < γ2
+
+        solver_ = solver(dim; kwargs...)
+
+        return new{typeof(solver_), R}(solver_, R(M), R(η1), R(η2), R(γ1), R(γ2), R(atol), R(rtol))
+    end
 end
 
-"""
-Constructor for `ARC`.
-
-# Arguments
-- `dim::Int`: Problem dimension
-- `M::Real`: Initial cubic regularization (default: `10.0`)
-- `η1::Float`: ARC lower acceptance threshold (default: `0.1`)
-- `η2::Float`: ARC upper acceptance threshold (default: `0.75`)
-- `γ1::Float`: Factor for reducing `M` on unsuccessful step (default: `0.1`)
-- `γ2::Float`: Factor for increasing `M` on very successful step (default: `5.0`)
-- `atol::Float`: Absolute gradient norm tolerance (default: `1e-5`)
-- `rtol::Float`: Relative gradient norm tolerance (default: `1e-6`)
-- `kwargs...`: Passed to `ARCSolver` constructor
-
-# Returns
-- `ARC` instance
-"""
-function ARC(dim::Int;
-                        solver::Solver=ARCSolver,
-                        M::R1=10.0,
-                        η1::R2=0.1,
-                        η2::R2=0.75,
-                        γ1::R2=0.1,
-                        γ2::R2=5.0,
-                        atol::R2=1e-5,
-                        rtol::R2=1e-6,
-                        kwargs...
-    ) where {Solver, R1<:Real, R2<:AbstractFloat}
-
-    @assert 0 < M
-    @assert 0 < η1 < η2 < 1
-    @assert 0 < γ1 < 1 < γ2
-
-    solver_ = solver(dim; kwargs...)
-
-    return ARC(solver_, M, η1, η2, γ1, γ2, atol, rtol)
-end
+ARC(dim::Int; kwargs...) = ARC{Float64}(dim; kwargs...)
 
 """
 Perform setup operations before beginning optimization process.
