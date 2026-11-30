@@ -13,7 +13,7 @@ module QuasiNewton
 	using Random: randn!
 	using LinearAlgebra
 	using Statistics: mean
-	using SciMLOperators: AbstractSciMLOperator, FunctionOperator, MatrixOperator
+	using SciMLOperators: AbstractSciMLOperator, FunctionOperator, MatrixOperator, SciMLOperators
 	using DifferentiationInterface: hvp!, prepare_gradient, prepare_hvp_same_point, value_and_gradient!
 	using Krylov: Aprod_count, Atprod_count, CgLanczosShiftWorkspace, KrylovWorkspace, MinresWorkspace, issolved, iteration_count, krylov_solve!, solution, statistics
 

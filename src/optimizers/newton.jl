@@ -4,6 +4,8 @@ Author: Cooper Simpson
 (Regularized/Damped) Newton.
 =#
 
+export Newton
+
 #########################################################
 # Newton Optimizer
 #########################################################
@@ -21,7 +23,7 @@ Author: Cooper Simpson
 - `atol::AbstractFloat`: Absolute gradient tolerance
 - `rtol::AbstractFloat`: Relative gradient tolerance
 """
-mutable struct Newton{Q<:AbstractQuasiNewtonSolver, R<:AbstractFloat, F} <: AbstractQuasiNewtonOptimizer
+mutable struct Newton{R<:AbstractFloat, Q<:AbstractQuasiNewtonSolver, F} <: AbstractQuasiNewtonOptimizer
     const solver::Q # search direction solver
     M::R # hessian regularization scaling
     const linesearch!::F # linesearch function
@@ -74,7 +76,7 @@ mutable struct Newton{Q<:AbstractQuasiNewtonSolver, R<:AbstractFloat, F} <: Abst
         # Solver
         solver_ = solver{type}(dim; kwargs...)
 
-        return new{typeof(solver_), R, typeof(linesearch)}(solver, R(M), linesearch, R(η), R(η₋), R(atol), R(rtol))
+        return new{R, typeof(solver_), typeof(linesearch)}(solver_, R(M), linesearch, R(η), R(η₋), R(atol), R(rtol))
     end
 end
 
@@ -135,7 +137,7 @@ Newton solver using Krylov.jl MINRES.
 - `workspace::MinresWorkspace`: Workspace for Krylov iterations
 - `krylov_order::Int`: Maximum Krylov subspace size
 """
-struct NewtonSolver{R<:AbstractFloat, S<:AbstractVector{R}} <: AbstractQuasiNewtonSolver
+struct NewtonSolver{S<:AbstractVector, R<:AbstractFloat} <: AbstractQuasiNewtonSolver
     workspace::MinresWorkspace{R,R,S} # krylov workspace
     krylov_order::Int # maximum Krylov subspace size
 
@@ -153,7 +155,7 @@ struct NewtonSolver{R<:AbstractFloat, S<:AbstractVector{R}} <: AbstractQuasiNewt
 
         workspace = MinresWorkspace(dim, dim, S)
 
-        return new{R, S}(workspace, krylov_order)
+        return new{S, R}(workspace, krylov_order)
     end
 end
 
@@ -190,8 +192,8 @@ function step!(opt::Newton,
 #     atol = max(sqrt(eps(R)), min(ξ, ξ*obj.g_norm^(1+ζ)))
 #     rtol = max(sqrt(eps(R)), min(ξ, ξ*obj.g_norm^(ζ)))
 #
-    atol = 1e-5
-    rtol = 1e-6
+    atol = R(1e-5)
+    rtol = R(1e-6)
 
     # Solve
     krylov_solve!(solver.workspace, obj.H, obj.g;
@@ -206,7 +208,7 @@ function step!(opt::Newton,
 
     # Stats
     record!(stats; reg_val=M, krylov_iters=iteration_count(solver.workspace),
-            res_norm=statistics(solver.workspace).residuals[end])
+            res_norm=stats.history ? statistics(solver.workspace).residuals[end] : nothing)
 
     # Update
     if status

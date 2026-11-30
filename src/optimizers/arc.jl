@@ -4,6 +4,8 @@ Author: Cooper Simpson
 Adaptive Regularization with Cubics (ARC).
 =#
 
+export ARC
+
 #########################################################
 # ARC Optimizer
 #########################################################
@@ -22,7 +24,7 @@ Adaptive Regularization with Cubics (ARC) optimizer.
 - `atol::Float`: Absolute gradient norm tolerance
 - `rtol::Float`: Relative gradient norm tolerance
 """
-mutable struct ARC{Q<:AbstractQuasiNewtonSolver, R<:AbstractFloat} <: AbstractQuasiNewtonOptimizer
+mutable struct ARC{R<:AbstractFloat, Q<:AbstractQuasiNewtonSolver} <: AbstractQuasiNewtonOptimizer
     const solver::Q # search direction solver
     M::R #
     const η1::R #
@@ -68,7 +70,7 @@ mutable struct ARC{Q<:AbstractQuasiNewtonSolver, R<:AbstractFloat} <: AbstractQu
 
         solver_ = solver{type}(dim; kwargs...)
 
-        return new{typeof(solver_), R}(solver_, R(M), R(η1), R(η2), R(γ1), R(γ2), R(atol), R(rtol))
+        return new{R, typeof(solver_)}(solver_, R(M), R(η1), R(η2), R(γ1), R(γ2), R(atol), R(rtol))
     end
 end
 
@@ -105,10 +107,12 @@ ARC subproblem solver using shifted CG Lanczos.
 - `krylov_order::Int`: Maximum Krylov subspace size
 - `shifts::Vector`: Shift values for cubic regularization
 """
-struct ARCSolver{R<:AbstractFloat, S<:AbstractVector{R}} <: AbstractQuasiNewtonSolver
+struct ARCSolver{S<:AbstractVector, R<:AbstractFloat} <: AbstractQuasiNewtonSolver
     workspace::CgLanczosShiftWorkspace{R,R,S} # Krylov workspace
     krylov_order::Int # maximum Krylov subspace size
     shifts::Vector{R} # shifts
+    cache1::S # temporary memory
+    cache2::S # temporary memory
 
     """
     Constructor for `ARCSolver`.
@@ -132,7 +136,7 @@ struct ARCSolver{R<:AbstractFloat, S<:AbstractVector{R}} <: AbstractQuasiNewtonS
         # Krylov workspace
         workspace = CgLanczosShiftWorkspace(dim, dim, num_shifts, S)
 
-        return new{R, S}(workspace, krylov_order, shifts)
+        return new{S, R}(workspace, krylov_order, shifts, S(undef, dim), S(undef, dim))
     end
 end
 
@@ -161,11 +165,10 @@ function step!(opt::ARC,
     ) where {R<:AbstractFloat, S<:AbstractVector{R}}
 
     # Tolerance
-    ζ = 0.5
-    ξ = R(0.01)
+    ξ = R(1//100)
 
-    atol = max(sqrt(eps(R)), min(ξ, ξ*obj.g_norm^(1+ζ)))
-    rtol = max(sqrt(eps(R)), min(ξ, ξ*obj.g_norm^(ζ)))
+    atol = max(sqrt(eps(R)), min(ξ, ξ*obj.g_norm*sqrt(obj.g_norm)))
+    rtol = max(sqrt(eps(R)), min(ξ, ξ*sqrt(obj.g_norm)))
 
     # Solver callback, exits when at least one solution that will work has been found
     cb = (slv) -> begin
@@ -187,10 +190,10 @@ function step!(opt::ARC,
     record!(stats; krylov_iters=iteration_count(solver.workspace))
 
     # Cubic sub-problem
-    res = similar(x)
+    res = solver.cache1
     @inline cubic_subprob = (d) -> begin
         mul!(res, obj.H, d); obj.H_evals += 1
-        return obj.f_val - dot(obj.g, d) + 0.5*dot(d, res)
+        return obj.f_val - dot(obj.g, d) + dot(d, res)/2
     end
 
     status = false
@@ -209,7 +212,8 @@ function step!(opt::ARC,
     j = argmin(k -> abs(opt.M*solver.shifts[k] - twonorm(X[k])), i:length(solver.shifts))
 
     while !status && !shift_failure
-        ρ = (obj.f_val - obj.f(x - X[j])) / (obj.f_val - cubic_subprob(X[j])); obj.f_evals += 1
+        solver.cache2 .= x - X[j]
+        ρ = (obj.f_val - obj.f(solver.cache2)) / (obj.f_val - cubic_subprob(X[j])); obj.f_evals += 1
 
         # Unsuccessful
         if ρ < opt.η1

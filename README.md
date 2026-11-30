@@ -69,26 +69,26 @@ will export four in-place optimization routines: `minimize!`, `newton!`, `rsfn!`
 
 First, we consider the following example of minimizing a simple least-squares problem with Newton's method.
 ```julia
-using LinearAlgebra #for norm
-using LinearOperators #for Hessian
+using LinearAlgebra # for norm
+using SciMLOperators: MatrixOperator # for Hessian
 
-m = 100; n = 50 #problem size
+m = 100; n = 50 # problem size
 
-A = randn(m,n) #random data
-b = A*randn(n) #random rhs
+A = randn(m,n) # random data
+b = A*randn(n) # random rhs
 
-f(x) = 0.5*norm(A*x-b)^2 #objective function
-function fg!(g, x) #computes gradient in-place and returns objective function
+f(x) = 0.5*norm(A*x-b)^2 # objective function
+function fg!(g, x) # computes gradient in-place and returns objective function
 	g .= A'*(A*x - b)
 	return f(x)
 end
-H(x) = LinearOperator(A'*A) #computes Hessian
+H(x) = MatrixOperator(A'*A) # Hessian
 
-stats = minimize!(randn(n), f, fg!, H, Val(:newton);
-					max_iter=100,
-					max_time=60,
-					M=0.0,
-					history=true)
+stats = minimize!(Newton, randn(n), f, fg!, H;
+        					max_iter=100,
+        					max_time=60,
+        					M=0,
+        					history=true)
 
 show(stats)
 #=
@@ -122,10 +122,10 @@ Status:                  Nominal
 
 Second, we consider the following example of minimizing the non-convex Rosenbrock function with R-SFN.
 ```julia
-using DifferentiationInterface #for AD
-import Enzyme #for AD
+using DifferentiationInterface # AD
+import Enzyme # AD backend
 
-function rosenbrock(x) #objective function
+function rosenbrock(x) # objective function
 	res = 0.0
 	for i = 1:size(x,1)-1
 		res += 100*(x[i+1]-x[i]^2)^2 + (1-x[i])^2
@@ -134,7 +134,7 @@ function rosenbrock(x) #objective function
 	return res
 end
 
-stats = minimize!(zeros(10), rosenbrock, Val(:rsfn), AutoEnzyme();
+stats = minimize!(RSFN, zeros(10), rosenbrock, AutoEnzyme();
 					max_iter=100,
 					max_time=60,
 					M=1e-8,

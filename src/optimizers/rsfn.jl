@@ -6,13 +6,15 @@ Regularized Saddle-Free Newton (R-SFN).
 
 include("lanczos.jl")
 
+export RSFN
+
 #########################################################
 # R-SFN Optimizer
 #########################################################
 
 # Fixed theoretical descent constants
-const ρ_GLOBAL = (1-3*sqrt(3))/6
-const ρ_LOCAL = -1/4
+ρ_global(::Type{R}) where {R} = (1 - 3*sqrt(R(3)))/6
+ρ_local(::Type{R}) where {R} = -R(1//4)
 
 """
 Regularized Saddle-Free Newton (R-SFN) optimizer.
@@ -29,7 +31,7 @@ Regularized Saddle-Free Newton (R-SFN) optimizer.
 - `atol::AbstractFloat`: Absolute gradient tolerance
 - `rtol::AbstractFloat`: Relative gradient tolerance
 """
-mutable struct RSFN{Q<:AbstractQuasiNewtonSolver, R<:AbstractFloat, F} <: AbstractQuasiNewtonOptimizer
+mutable struct RSFN{R<:AbstractFloat, Q<:AbstractQuasiNewtonSolver, F} <: AbstractQuasiNewtonOptimizer
     const solver::Q # search direction solver
     M::R # local Hessian Lipschitz constant
     const M₊::R # M increase factor
@@ -91,7 +93,7 @@ mutable struct RSFN{Q<:AbstractQuasiNewtonSolver, R<:AbstractFloat, F} <: Abstra
         # Solver
         solver_ = solver{type}(dim; kwargs...)
 
-        return new{typeof(solver_), R, typeof(linesearch)}(solver_, R(M), R(M₊), R(M₋), R(η), R(η₋), R(η_min), linesearch, R(atol), R(rtol))
+        return new{R, typeof(solver_), typeof(linesearch)}(solver_, R(M), R(M₊), R(M₋), R(η), R(η₋), R(η_min), linesearch, R(atol), R(rtol))
     end
 end
 
@@ -152,7 +154,7 @@ Full eigendecomposition R-SFN search direction solver.
 - `p::Vector`: Search direction
 - `cache::Vector`: Temporary memory
 """
-struct EigenSolver{R<:AbstractFloat, S<:AbstractVector{R}}  <: AbstractQuasiNewtonSolver
+struct EigenSolver{S<:AbstractVector, R<:AbstractFloat}  <: AbstractQuasiNewtonSolver
     eigenstep::Bool # add eigenstep in negative eigenspace
     p::S # search direction
     cache1::S # temporary memory
@@ -170,7 +172,7 @@ struct EigenSolver{R<:AbstractFloat, S<:AbstractVector{R}}  <: AbstractQuasiNewt
     """
     function EigenSolver{S}(dim::Int; eigenstep::Bool=false) where {R<:AbstractFloat, S<:AbstractVector{R}}
 
-        return new{R, S}(eigenstep, S(undef, dim), S(undef, dim), S(undef, dim), Matrix{R}(undef, dim, dim))
+        return new{S, R}(eigenstep, S(undef, dim), S(undef, dim), S(undef, dim), Matrix{R}(undef, dim, dim))
     end
 end
 
@@ -198,7 +200,7 @@ function step!(opt::RSFN,
     ) where {R<:AbstractFloat, S<:AbstractVector{R}}
 
     # Eigendecomposition
-    E = eigen!(Matrix!(solver.H_cache, obj.H))
+    E = eigen!(Symmetric(Matrix!(solver.H_cache, obj.H)))
 
     # Record Hessian products
     obj.H_evals += dim(obj)
@@ -225,9 +227,9 @@ function step!(opt::RSFN,
         if solver.eigenstep && M > 0 && μ < 0 && 36*λ ≤ μ^2
             sgn = α ≥ 0 ? one(R) : -one(R)
             axpy!(sgn*2*abs(μ)/M, vi, solver.p)
-            dec = ρ_LOCAL * abs(μ)^3 / M^2
+            dec = ρ_local(R) * abs(μ)^3 / M^2
         else
-            dec = ρ_GLOBAL * dot(solver.p, solver.p) * sqrt(λ)
+            dec = ρ_global(R) * dot(solver.p, solver.p) * sqrt(λ)
         end
 
         return solver.p, dec
@@ -263,7 +265,7 @@ Lanczos-based R-SFN search direction solver.
 - `eigenstep::Bool`: Whether to add eigenstep
 - `p::Vector`: Search direction
 """
-mutable struct LFASolver{R<:AbstractFloat, S<:AbstractVector{R}}  <: AbstractQuasiNewtonSolver
+mutable struct LFASolver{S<:AbstractVector, R<:AbstractFloat}  <: AbstractQuasiNewtonSolver
     depth::Int # krylov depth
     const min_depth::Int # minimum krylov depth
     const max_depth::Int # maximum krylov depth
@@ -315,7 +317,7 @@ mutable struct LFASolver{R<:AbstractFloat, S<:AbstractVector{R}}  <: AbstractQua
 
         workspace = LanczosWorkspace{R}(dim, max_depth)
 
-        return new{R, S}(depth, min_depth, max_depth, inc_depth, dec_depth, eigenstep, S(undef, dim), S(undef, max_depth), S(undef, max_depth), workspace)
+        return new{S, R}(depth, min_depth, max_depth, inc_depth, dec_depth, eigenstep, S(undef, dim), S(undef, max_depth), S(undef, max_depth), workspace)
     end
 end
 
@@ -383,9 +385,9 @@ function step!(opt::RSFN,
         if solver.eigenstep && M > 0 && μ < 0 && 36*λ ≤ μ^2
             sgn = vi[1] ≥ 0 ? one(R) : -one(R)
             mul!(solver.p, Q, vi, -sgn*2*abs(μ)/M, one(R))
-            dec = ρ_LOCAL * abs(μ)^3 / M^2
+            dec = ρ_local(R) * abs(μ)^3 / M^2
         else
-            dec = ρ_GLOBAL * dot(solver.p, solver.p) * sqrt(λ)
+            dec = ρ_global(R) * dot(solver.p, solver.p) * sqrt(λ)
         end
 
         return solver.p, dec
@@ -400,11 +402,10 @@ function step!(opt::RSFN,
     r_norm = abs(obj.g_norm*βₖ₊₁*z)
 
     # Tolerance
-    ζ = 0.5
-    ξ = R(0.01)
+    ξ = R(1//100)
 
-    atol = max(sqrt(eps(R)), min(ξ, ξ*obj.g_norm^(1+ζ)))
-    rtol = max(sqrt(eps(R)), min(ξ, ξ*obj.g_norm^(ζ)))
+    atol = max(sqrt(eps(R)), min(ξ, ξ*obj.g_norm*sqrt(obj.g_norm)))
+    rtol = max(sqrt(eps(R)), min(ξ, ξ*sqrt(obj.g_norm)))
 
     tol = atol + obj.g_norm*rtol
 
@@ -441,7 +442,7 @@ Block Lanczos R-SFN search direction solver.
 - `Ω::Matrix`: Block right-hand side
 - `p::Vector`: Search direction
 """
-mutable struct BlockLFASolver{R<:AbstractFloat, S<:AbstractVector{R}}  <: AbstractQuasiNewtonSolver
+mutable struct BlockLFASolver{S<:AbstractVector, R<:AbstractFloat}  <: AbstractQuasiNewtonSolver
     depth::Int # krylov depth
     const block_size::Int # krylov block size
     const Ω::Matrix{R} # block RHS
@@ -470,7 +471,7 @@ mutable struct BlockLFASolver{R<:AbstractFloat, S<:AbstractVector{R}}  <: Abstra
             block_size = min(dim÷depth, block_size)
         end
 
-        return new{R, S}(depth, block_size, R.(randn(dim, block_size)), enrichment, S(undef, dim))
+        return new{S, R}(depth, block_size, randn(R, dim, block_size), enrichment, S(undef, dim))
     end
 end
 
@@ -495,7 +496,6 @@ function step!(opt::RSFN,
                 x::S,
                 obj::Objective,
                 stats::QuasiNewtonStats;
-                tol::R=NaN,
                 timer::Runtimer=Runtimer()
     ) where {R<:AbstractFloat, S<:AbstractVector{R}}
 

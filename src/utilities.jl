@@ -35,9 +35,9 @@ mutable struct QuasiNewtonStats{R<:AbstractFloat}
     hessian_evals::Int # number of hessian evaluations
     function_values::Vector{R} # function value sequence
     gradient_norms::Vector{R} # gradient norm sequence
-    regularization_values::Vector{Union{R,Missing}} # regularization value sequence
-    krylov_iterations::Vector{Union{Int,Missing}} # krylov iterations sequence
-    residual_norms::Vector{Union{R,Missing}} # residual norm sequence
+    regularization_values::Vector{R} # regularization value sequence
+    krylov_iterations::Vector{Int} # krylov iterations sequence
+    residual_norms::Vector{R} # residual norm sequence
     status::String # exit status
 
     function QuasiNewtonStats{R}(history::Bool) where {R<:AbstractFloat}
@@ -45,9 +45,9 @@ mutable struct QuasiNewtonStats{R<:AbstractFloat}
                         0, 0.0, 0, 0, 0,
                         history ? R[] : [R(NaN)],
                         history ? R[] : [R(NaN)],
-                        history ? R[] : Union{R,Missing}[missing],
-                        history ? Int[] : Union{Int,Missing}[missing],
-                        history ? R[] : Union{R,Missing}[missing],
+                        R[],
+                        Int[],
+                        R[],
                         "Nominal")
     end
 end

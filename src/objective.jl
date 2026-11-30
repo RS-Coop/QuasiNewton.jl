@@ -37,8 +37,8 @@ end
 
 dim(obj::Objective) = length(obj.g)
 
-function Objective(dim::Int, f::F1, fg::F2, H::O) where {F1, F2, O<:AbstractSciMLOperator}
-    return Objective(Vector{Float64}(undef, dim), f, fg, H)
+function Objective(::Type{R}, dim::Int, f::F1, fg::F2, H::O) where {R<:AbstractFloat, F1, F2, O<:AbstractSciMLOperator}
+    return Objective(Vector{R}(undef, dim), f, fg, H)
 end
 
 function Objective(x::S, f::F1, fg::F2, H::O) where {R<:AbstractFloat, S<:AbstractVector{R}, F1, F2, O<:AbstractSciMLOperator}
@@ -107,7 +107,8 @@ end
 
 """
 """
-function reset!(obj::Objective, x::S) where {S<:AbstractVector{<:AbstractFloat}}
+function reset!(obj::Objective, x::S) where {R<:AbstractFloat, S<:AbstractVector{R}}
+    obj.g_norm = R(NaN)
     obj.eigmin = zero(obj.eigmin)
     obj.f_evals, obj.g_evals, obj.H_evals = 0, 0, 0
     update!(obj, x)
