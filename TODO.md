@@ -4,10 +4,9 @@
   - What should be the (default) Krylov tolerance?
   - Take advantage of the `linesearch` parameter in Krylov
   - Take advantage of curvature checking in Krylov
-  - Git rid of the allocation for posdef Newton, but why doesn't Krylov just have a one shift method?
   - Another linesearch for regularized Newton in the convex case
 - ARC
-  - For Newton and ARC possibly
+  - ...
 - R-SFN
   - Should we be reorthogonalizing in Lanczos?
   - Do we need the tolerance we are asking for in LFA?
@@ -18,13 +17,8 @@
       - SciML Optimization.jl
       - JuliaSmoothOptimizers NLPModels.jl)
   - Be better about type rigidty
-    - When promoting (i.e., M::R=10 and then R(1e16)), how to deal with possible Int
-    - ARC solver shifts ignores type
   - Can the mutable but mostly const structs (thinking LFASolver) be made immutable with some cleverness
   - Can methods be less allocating
-    - Does multiplication by negative, e.g., Newton -g allocated
-    - ARC
-  - Can we make all solvers have inner constructors too, so that the internal type is correctly passed from the type of the optimizer
   - Instead of discarding computed values when `history=false` we could just track the running max/mean somehow
   - The `reset!` call in `minimize!` potentially reruns the AD prep, maybe there is a better way of doing this?
 

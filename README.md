@@ -87,7 +87,6 @@ H(x) = LinearOperator(A'*A) #computes Hessian
 stats = minimize!(randn(n), f, fg!, H, Val(:newton);
 					max_iter=100,
 					max_time=60,
-					posdef=true,
 					M=0.0,
 					history=true)
 

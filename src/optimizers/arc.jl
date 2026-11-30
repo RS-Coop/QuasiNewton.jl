@@ -13,6 +13,7 @@ Adaptive Regularization with Cubics (ARC) optimizer.
 
 # Fields
 - `solver::ARCSolver`: Subproblem solver for computing search directions
+- `type`: Vector type (default: `Vector{Float64}`)
 - `M::Float`: Cubic regularization
 - `η1::Float`: ARC acceptance threshold (lower bound)
 - `η2::Float`: ARC acceptance threshold (upper bound for very successful step)
@@ -50,6 +51,7 @@ mutable struct ARC{Q<:AbstractQuasiNewtonSolver, R<:AbstractFloat} <: AbstractQu
     """
     function ARC{R}(dim::Int;
                             solver::Solver=ARCSolver,
+                            type::Type{<:AbstractVector{R}}=Vector{R},
                             M::Real=10,
                             η1::Real=1//10,
                             η2::Real=3//4,
@@ -64,7 +66,7 @@ mutable struct ARC{Q<:AbstractQuasiNewtonSolver, R<:AbstractFloat} <: AbstractQu
         @assert 0 < η1 < η2 < 1
         @assert 0 < γ1 < 1 < γ2
 
-        solver_ = solver(dim; kwargs...)
+        solver_ = solver{type}(dim; kwargs...)
 
         return new{typeof(solver_), R}(solver_, R(M), R(η1), R(η2), R(γ1), R(γ2), R(atol), R(rtol))
     end
@@ -99,40 +101,39 @@ end
 ARC subproblem solver using shifted CG Lanczos.
 
 # Fields
-- `workspace::KrylovWorkspace`: Workspace for Krylov subspace computation
+- `workspace::CgLanczosShiftWorkspace`: Workspace for Krylov subspace computation
 - `krylov_order::Int`: Maximum Krylov subspace size
 - `shifts::Vector`: Shift values for cubic regularization
 """
-struct ARCSolver{W<:KrylovWorkspace, S<:AbstractVector{<:AbstractFloat}} <: AbstractQuasiNewtonSolver
-    workspace::W # Krylov workspace
+struct ARCSolver{R<:AbstractFloat, S<:AbstractVector{R}} <: AbstractQuasiNewtonSolver
+    workspace::CgLanczosShiftWorkspace{R,R,S} # Krylov workspace
     krylov_order::Int # maximum Krylov subspace size
-    shifts::S # shifts
-end
+    shifts::Vector{R} # shifts
 
-"""
-Constructor for `ARCSolver`.
+    """
+    Constructor for `ARCSolver`.
 
-# Arguments
-- `dim::Int`: Dimension of parameter space
-- `type`: Vector type (default: `Vector{Float64}`)
-- `num_shifts::Int`: Number of shifts to try (default: 61)
-- `krylov_order::Int`: Maximum Krylov iterations (default: 0)
+    # Arguments
+    - `dim::Int`: Dimension of parameter space
+    - `type`: Vector type (default: `Vector{Float64}`)
+    - `num_shifts::Int`: Number of shifts to try (default: 61)
+    - `krylov_order::Int`: Maximum Krylov iterations (default: 0)
 
-# Returns
-- `ARCSolver` instance with precomputed shifts and workspace
-"""
-function ARCSolver(dim::Int;
-                    type::Type{<:AbstractVector{<:AbstractFloat}}=Vector{Float64},
-                    num_shifts::Int=61,
-                    krylov_order::Int=0)
+    # Returns
+    - `ARCSolver` instance with precomputed shifts and workspace
+    """
+    function ARCSolver{S}(dim::Int;
+                        num_shifts::Int=61,
+                        krylov_order::Int=0) where {R<:AbstractFloat, S<:AbstractVector{R}}
 
-    # Shifts
-    shifts = 10.0 .^ range(-10.0, 20.0, length=num_shifts)
+        # Shifts
+        shifts = exp10.(range(R(-10), R(20), length=num_shifts))
 
-    # Krylov workspace
-    workspace = CgLanczosShiftWorkspace(dim, dim, num_shifts, type)
+        # Krylov workspace
+        workspace = CgLanczosShiftWorkspace(dim, dim, num_shifts, S)
 
-    return ARCSolver(workspace, krylov_order, shifts)
+        return new{R, S}(workspace, krylov_order, shifts)
+    end
 end
 
 """

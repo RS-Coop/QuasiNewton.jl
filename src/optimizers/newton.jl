@@ -13,6 +13,7 @@ Author: Cooper Simpson
 
 # Fields
 - `solver::AbstractQuasiNewtonSolver`: Solver for computing the search direction
+- `type`: Vector type (default: `Vector{Float64}`)
 - `M::AbstractFloat`: Hessian regularization scaling
 - `linesearch!::Function`: Linesearch function
 - `η::AbstractFloat`: Stepsize
@@ -34,7 +35,6 @@ mutable struct Newton{Q<:AbstractQuasiNewtonSolver, R<:AbstractFloat, F} <: Abst
 
     # Arguments
     - `dim::Int`: Problem dimension
-    - `posdef::Bool`: Whether Hessian is positive definite (default: `false`)
     - `M::Float`: Hessian regularization scaling (default: `0.0`)
     - `linesearch::Function`: Linesearch function (default: `backtrack_armijo`)
     - `η::Float`: Stepsize in (0,1] (default: `1.0`)
@@ -48,7 +48,7 @@ mutable struct Newton{Q<:AbstractQuasiNewtonSolver, R<:AbstractFloat, F} <: Abst
     """
     function Newton{R}(dim::Int;
                                 solver::Solver=NewtonSolver,
-                                posdef::Bool=false,
+                                type::Type{<:AbstractVector{R}}=Vector{R},
                                 M::Union{Nothing,Real}=0,
                                 η::Real=1, η₋::Real=1//2,
                                 linesearch::Function=backtrack_armijo,
@@ -72,7 +72,7 @@ mutable struct Newton{Q<:AbstractQuasiNewtonSolver, R<:AbstractFloat, F} <: Abst
         end
 
         # Solver
-        solver_ = solver(dim; posdef=posdef, kwargs...)
+        solver_ = solver{type}(dim; kwargs...)
 
         return new{typeof(solver_), R, typeof(linesearch)}(solver, R(M), linesearch, R(η), R(η₋), R(atol), R(rtol))
     end
@@ -129,55 +129,32 @@ end
 #########################################################
 
 """
-Newton solver using Krylov.jl.
-
-Uses:
-- CG Lanczos for positive definite systems
-- SYMMLQ for indefinite systems
+Newton solver using Krylov.jl MINRES.
 
 # Fields
-- `workspace::KrylovWorkspace`: Workspace for Krylov iterations
-- `posdef::Bool`: Whether the system is positive definite
+- `workspace::MinresWorkspace`: Workspace for Krylov iterations
 - `krylov_order::Int`: Maximum Krylov subspace size
-- `p::Vector`: Search direction
 """
-struct NewtonSolver{W<:KrylovWorkspace} <: AbstractQuasiNewtonSolver
-    workspace::W # krylov workspace
-    posdef::Bool # positive definite
+struct NewtonSolver{R<:AbstractFloat, S<:AbstractVector{R}} <: AbstractQuasiNewtonSolver
+    workspace::MinresWorkspace{R,R,S} # krylov workspace
     krylov_order::Int # maximum Krylov subspace size
-end
 
-function newton_solver(dim::Int, type::Type{<:AbstractVector{<:AbstractFloat}}, krylov_order::Int, ::Val{true})
-    workspace = CgLanczosShiftWorkspace(dim, dim, 1, type)
+    """
+    Constructor for `NewtonSolver`.
 
-    return NewtonSolver(workspace, true, krylov_order)
-end
+    # Arguments
+    - `dim::Int`: Problem dimension
+    - `krylov_order::Int`: Maximum Krylov iterations (default: `0`)
 
-function newton_solver(dim::Int, type::Type{<:AbstractVector{<:AbstractFloat}}, krylov_order::Int, ::Val{false})
-    workspace = SymmlqWorkspace(dim, dim, type)
+    # Returns
+    - `NewtonSolver` instance with correct Krylov solver
+    """
+    function NewtonSolver{S}(dim::Int; krylov_order::Int=0) where {R<:AbstractFloat, S<:AbstractVector{R}}
 
-    return NewtonSolver(workspace, false, krylov_order)
-end
+        workspace = MinresWorkspace(dim, dim, S)
 
-"""
-Constructor for `NewtonSolver`.
-
-# Arguments
-- `dim::Int`: Problem dimension
-- `type`: Vector type (default: `Vector{Float64}`)
-- `krylov_order::Int`: Maximum Krylov iterations (default: `0`)
-- `posdef::Bool`: Whether the system is positive definite
-
-# Returns
-- `NewtonSolver` instance with correct Krylov solver
-"""
-@inline function NewtonSolver(dim::Int;
-                                type::Type{<:AbstractVector{<:AbstractFloat}}=Vector{Float64},
-                                krylov_order::Int=0,
-                                posdef::Bool=false
-    )
-
-    return posdef ? newton_solver(dim, type, krylov_order, Val(true)) : newton_solver(dim, type, krylov_order, Val(false))
+        return new{R, S}(workspace, krylov_order)
+    end
 end
 
 """
@@ -217,15 +194,9 @@ function step!(opt::Newton,
     rtol = 1e-6
 
     # Solve
-    if solver.posdef
-        krylov_solve!(solver.workspace, obj.H, obj.g, [λ];
-                        itmax=solver.krylov_order, timemax=remaining(timer), atol=atol, rtol=rtol, history=stats.history)
-        p = solution(solver.workspace)[1]
-    else
-        krylov_solve!(solver.workspace, obj.H, obj.g;
-                        λ=λ, itmax=solver.krylov_order, timemax=remaining(timer), atol=atol, rtol=rtol, history=stats.history)
-        p = solution(solver.workspace)
-    end
+    krylov_solve!(solver.workspace, obj.H, obj.g;
+                    λ=λ, itmax=solver.krylov_order, timemax=remaining(timer), atol=atol, rtol=rtol, history=stats.history)
+    p = solution(solver.workspace)
 
     # Record Hessian products
     obj.H_evals += Aprod_count(solver.workspace) + Atprod_count(solver.workspace)

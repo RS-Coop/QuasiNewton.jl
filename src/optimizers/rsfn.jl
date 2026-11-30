@@ -19,6 +19,7 @@ Regularized Saddle-Free Newton (R-SFN) optimizer.
 
 # Fields
 - `solver::AbstractQuasiNewtonSolver`: Solver for computing the search direction
+- `type`: Vector type (default: `Vector{Float64}`)
 - `M::AbstractFloat`: local Hessian Lipschitz constant
 - `linesearch!::Function`: Linesearch function
 - `η::AbstractFloat`: Stepsize
@@ -62,6 +63,7 @@ mutable struct RSFN{Q<:AbstractQuasiNewtonSolver, R<:AbstractFloat, F} <: Abstra
     """
     function RSFN{R}(dim::Int;
                             solver::Solver=LFASolver,
+                            type::Type{<:AbstractVector{R}}=Vector{R},
                             M::Union{Nothing,Real}=nothing, M₊::Real=10, M₋::Real=1//4,
                             η::Real=1, η₋::Real=1//2, η_min::Real=1//32,
                             linesearch::Function=linesearch!,
@@ -87,7 +89,7 @@ mutable struct RSFN{Q<:AbstractQuasiNewtonSolver, R<:AbstractFloat, F} <: Abstra
         end
 
         # Solver
-        solver_ = solver(dim; kwargs...)
+        solver_ = solver{type}(dim; kwargs...)
 
         return new{typeof(solver_), R, typeof(linesearch)}(solver_, R(M), R(M₊), R(M₋), R(η), R(η₋), R(η_min), linesearch, R(atol), R(rtol))
     end
@@ -150,30 +152,26 @@ Full eigendecomposition R-SFN search direction solver.
 - `p::Vector`: Search direction
 - `cache::Vector`: Temporary memory
 """
-struct EigenSolver{S<:AbstractVector{<:AbstractFloat}, M<:AbstractMatrix{<:AbstractFloat}}  <: AbstractQuasiNewtonSolver
+struct EigenSolver{R<:AbstractFloat, S<:AbstractVector{R}}  <: AbstractQuasiNewtonSolver
     eigenstep::Bool # add eigenstep in negative eigenspace
     p::S # search direction
     cache1::S # temporary memory
     cache2::S # temporary memory
-    H_cache::M # temporary Hessian memory
-end
+    H_cache::Matrix{R} # temporary Hessian memory
 
-"""
-Constructor for `EigenSolver`.
+    """
+    Constructor for `EigenSolver`.
 
-# Arguments
-- `dim::Int`: Problem dimension
-- `type`: Vector type (default: `Vector{Float64}`)
+    # Arguments
+    - `dim::Int`: Problem dimension
 
-# Returns
-- `EigenSolver` instance
-"""
-function EigenSolver(dim::Int;
-                        type::Type{<:AbstractVector{R}}=Vector{Float64},
-                        eigenstep::Bool=false
-    ) where {R<:AbstractFloat}
+    # Returns
+    - `EigenSolver` instance
+    """
+    function EigenSolver{S}(dim::Int; eigenstep::Bool=false) where {R<:AbstractFloat, S<:AbstractVector{R}}
 
-    return EigenSolver(eigenstep, type(undef, dim), type(undef, dim), type(undef, dim), Matrix{R}(undef, dim, dim))
+        return new{R, S}(eigenstep, S(undef, dim), S(undef, dim), S(undef, dim), Matrix{R}(undef, dim, dim))
+    end
 end
 
 """
@@ -276,51 +274,49 @@ mutable struct LFASolver{R<:AbstractFloat, S<:AbstractVector{R}}  <: AbstractQua
     const cache1::S # temporary memory
     const cache2::S # temporary memory
     const workspace::LanczosWorkspace{R} # lanczos workspace
-end
 
-"""
-Constructor for `LFASolver`.
+    """
+    Constructor for `LFASolver`.
 
-# Arguments
-- `dim::Int`: Problem dimension
-- `type`: Vector type (default: `Vector{Float64}`)
-- `depth::Int`: Target Krylov subspace depth (default: `2`)
-- `adapt::Bool`: Whether to adapt Krylov depth dynamically (default: `true`)
-- `min_depth::Int`: Minimum Krylov depth if `adapt=true` (default: `2`)
-- `max_depth::Int`: Maximum Krylov depth if `adapt=true` (default: `dim`)
-- `inc_depth::Int`: Krylov depth increase factor (default: `1.5`)
-- `dec_depth::Int`: Krylov depth decrease factor (default: `0.5`)
-- `eigenstep::Bool`: Whether to add eigenstep (default: `true`)
+    # Arguments
+    - `dim::Int`: Problem dimension
+    - `depth::Int`: Target Krylov subspace depth (default: `2`)
+    - `adapt::Bool`: Whether to adapt Krylov depth dynamically (default: `true`)
+    - `min_depth::Int`: Minimum Krylov depth if `adapt=true` (default: `2`)
+    - `max_depth::Int`: Maximum Krylov depth if `adapt=true` (default: `dim`)
+    - `inc_depth::Int`: Krylov depth increase factor (default: `1.5`)
+    - `dec_depth::Int`: Krylov depth decrease factor (default: `0.5`)
+    - `eigenstep::Bool`: Whether to add eigenstep (default: `true`)
 
-# Returns
-- `LFASolver` instance
-"""
-function LFASolver(dim::Int;
-                    type::Type{<:AbstractVector{R}}=Vector{Float64},
-                    depth::Int=2,
-                    adapt::Bool=true,
-                    max_depth::Int=dim,
-                    min_depth::Int=2,
-                    inc_depth::Real=2.0,
-                    dec_depth::Real=0.5,
-                    eigenstep::Bool=true
-    ) where {R<:AbstractFloat}
+    # Returns
+    - `LFASolver` instance
+    """
+    function LFASolver{S}(dim::Int;
+                        depth::Int=2,
+                        adapt::Bool=true,
+                        max_depth::Int=dim,
+                        min_depth::Int=2,
+                        inc_depth::Real=2.0,
+                        dec_depth::Real=0.5,
+                        eigenstep::Bool=true
+        ) where {R<:AbstractFloat, S<:AbstractVector{R}}
 
-    @assert 1 ≤ depth ≤ dim
+        @assert 1 ≤ depth ≤ dim
 
-    if adapt
-        min_depth = max(1, min_depth)
-        max_depth = min(dim, max_depth)
+        if adapt
+            min_depth = max(1, min_depth)
+            max_depth = min(dim, max_depth)
 
-        @assert min_depth ≤ max_depth
-        @assert 1 < inc_depth && 0 < dec_depth < 1
-    else
-        min_depth, max_depth = depth, depth
+            @assert min_depth ≤ max_depth
+            @assert 1 < inc_depth && 0 < dec_depth < 1
+        else
+            min_depth, max_depth = depth, depth
+        end
+
+        workspace = LanczosWorkspace{R}(dim, max_depth)
+
+        return new{R, S}(depth, min_depth, max_depth, inc_depth, dec_depth, eigenstep, S(undef, dim), S(undef, max_depth), S(undef, max_depth), workspace)
     end
-
-    workspace = LanczosWorkspace{R}(dim, max_depth)
-
-    return LFASolver(depth, min_depth, max_depth, inc_depth, dec_depth, eigenstep, type(undef, dim), type(undef, max_depth), type(undef, max_depth), workspace)
 end
 
 """
@@ -445,38 +441,37 @@ Block Lanczos R-SFN search direction solver.
 - `Ω::Matrix`: Block right-hand side
 - `p::Vector`: Search direction
 """
-mutable struct BlockLFASolver{R<:AbstractFloat, S<:AbstractVector{R}, M<:AbstractMatrix{R}}  <: AbstractQuasiNewtonSolver
+mutable struct BlockLFASolver{R<:AbstractFloat, S<:AbstractVector{R}}  <: AbstractQuasiNewtonSolver
     depth::Int # krylov depth
     const block_size::Int # krylov block size
-    const Ω::M # block RHS
+    const Ω::Matrix{R} # block RHS
     const enrichment::Bool
     const p::S # search direction
-end
 
-"""
-Constructor for `BlockLFASolver`.
+    """
+    Constructor for `BlockLFASolver`.
 
-# Arguments
-- `dim::Int`: Problem dimension
-- `type`: Vector type (default: `Vector{Float64}`)
-- `depth::Int`: Target Krylov subspace depth (default: `ceil(log2(dim))`)
-- `block_size::Int`: Number of block vectors for block Lanczos (default: `2`)
+    # Arguments
+    - `dim::Int`: Problem dimension
+    - `type`: Vector type (default: `Vector{Float64}`)
+    - `depth::Int`: Target Krylov subspace depth (default: `ceil(log2(dim))`)
+    - `block_size::Int`: Number of block vectors for block Lanczos (default: `2`)
 
-# Returns
-- `BlockLFASolver` instance
-"""
-function BlockLFASolver(dim::Int;
-                        type::Type{<:AbstractVector{<:AbstractFloat}}=Vector{Float64},
-                        depth::Int=ceil(Int, log2(dim)),
-                        block_size::Int=2,
-                        enrichment::Bool=false
-    )
+    # Returns
+    - `BlockLFASolver` instance
+    """
+    function BlockLFASolver{S}(dim::Int;
+                            type::Type{<:AbstractVector{<:AbstractFloat}}=Vector{Float64},
+                            depth::Int=ceil(Int, log2(dim)),
+                            block_size::Int=2,
+                            enrichment::Bool=false) where {R<:AbstractFloat, S<:AbstractVector{R}}
 
-    if block_size > dim
-        block_size = min(dim÷depth, block_size)
+        if block_size > dim
+            block_size = min(dim÷depth, block_size)
+        end
+
+        return new{R, S}(depth, block_size, R.(randn(dim, block_size)), enrichment, S(undef, dim))
     end
-
-    return BlockLFASolver(depth, block_size, randn(dim, block_size), enrichment, type(undef, dim))
 end
 
 """
