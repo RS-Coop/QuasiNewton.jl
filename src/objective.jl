@@ -100,7 +100,7 @@ function update!(obj::Objective, x::S) where {R<:AbstractFloat, S<:AbstractVecto
     obj.g_norm = R(twonorm(obj.g))
     obj.f_evals += 1
     obj.g_evals += 1
-    SciMLOperators.update_coefficients!(obj.H, x, nothing, nothing)
+    SciMLOperators.update_coefficients!(obj.H, x, nothing, zero(R))
 
     return obj
 end
