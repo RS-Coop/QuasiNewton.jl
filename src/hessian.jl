@@ -10,6 +10,28 @@ supported by
 export ADHessianOperator
 
 #########################################################
+# SciMLOperators materialization
+#########################################################
+
+function Matrix!(H_mat::AbstractMatrix, H::AbstractSciMLOperator)
+    n = size(H, 1)
+    size(H_mat) == (n, n) || throw(DimensionMismatch("Destination matrix has size $(size(H_mat)), operator has size $(size(H))"))
+
+    R = eltype(H)
+
+    e = zeros(R, n)
+    @inbounds for i in 1:n
+        e[i] = one(R)
+        mul!(view(H_mat, :, i), H, e)
+        e[i] = zero(R)
+    end
+
+    return H_mat
+end
+
+Matrix!(H_mat::AbstractMatrix, H::MatrixOperator) = copyto!(H_mat, H.A)
+
+#########################################################
 # ADHessianOperator: AD-based Hessian operator
 #########################################################
 
@@ -89,22 +111,6 @@ Base.:*(H::ADHessianOperator, V::AbstractMatrix) = mul!(similar(V, promote_type(
 function Base.Matrix(H::ADHessianOperator)
     H_mat = Matrix{eltype(H)}(undef, size(H))
     return Matrix!(H_mat, H)
-end
-
-function Matrix!(H_mat::AbstractMatrix, H::ADHessianOperator)
-    n = size(H, 1)
-    size(H_mat) == (n, n) || throw(DimensionMismatch("Destination matrix has size $(size(H_mat)), operator has size $(size(H))"))
-
-    R = eltype(H)
-
-    e = fill!(similar(H._x), zero(R))
-    @inbounds for i in 1:n
-        e[i] = one(R)
-        mul!(view(H_mat, :, i), H, e)
-        e[i] = zero(R)
-    end
-
-    return H_mat
 end
 
 #=
