@@ -1,7 +1,7 @@
 #=
 Author: Cooper Simpson
 
-SFN tests, specific tests runnable with Pkg.test(test_args=["target"])
+QuasiNewton tests, specific tests runnable with Pkg.test(test_args=["target"])
 =#
 
 using Test

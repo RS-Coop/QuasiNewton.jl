@@ -18,7 +18,6 @@
     - In R-SFN for example, we still pass `tol=NaN` which is from some old code
   - Extension for other modeling packages
       - SciML Optimization.jl
-      - JuliaSmoothOptimizers NLPModels.jl)
   - Can the mutable but mostly const structs (thinking LFASolver) be made immutable with some cleverness
   - Instead of discarding computed values when `history=false` we could just track the running max/mean somehow
   - The `reset!` call in `minimize!` potentially reruns the AD prep, maybe there is a better way of doing this?

@@ -19,13 +19,15 @@ NLPModels = "a4795742-8479-5a88-8948-cc11e1c8c1a6"
 NLPModelsExt = "NLPModels"
 
 [compat]
-DifferentiationInterface = "0.7.4"
-Krylov = "0.10.1"
-NLPModels = "0.21.12"
-Printf = "1.11.0"
-Random = "1.11.0"
-SciMLOperators = "1.30.4"
-Statistics = "1.11.5"
+DifferentiationInterface = "0.7"
+Julia = "1.11"
+Krylov = "0.10"
+LinearAlgebra = "1"
+NLPModels = "0.21"
+Printf = "1"
+Random = "1"
+SciMLOperators = "1"
+Statistics = "1"
 
 [extras]
 Enzyme = "7da242da-08ed-463a-9acd-ee780be4f1d9"
