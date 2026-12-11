@@ -168,7 +168,7 @@ Status:                    Nominal
 ## Publications
 More information about R-SFN can be found in the following publications. Please cite them as appropriate!
 
-### [Regularized Saddle-Free Newton: A Globally Convergent and Efficient Non-Convex Newton Method]()
+### [Regularized Saddle-Free Newton: A Globally Convergent and Efficient Non-Convex Newton Method](https://arxiv.org/abs/2612.15946)
 See also the companion repository [R-SFN](https://github.com/RS-Coop/R-SFN).
 ```bibtex
 @article{simpson2026rsfn,
@@ -176,7 +176,7 @@ See also the companion repository [R-SFN](https://github.com/RS-Coop/R-SFN).
 	author = {Simpson, Cooper and Becker, Stephen},
 	year = {2026},
 	journal = {arXiv},
-	doi = {}
+	doi = {10.48550/arXiv.2612.15946}
 }
 ```
 

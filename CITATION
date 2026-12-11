@@ -8,6 +8,6 @@ authors:
 title: "QuasiNewton.jl"
 version: 0.1.0
 license: MIT
-date-released: 2026
+date-released: 2026-12-11
 url: "https://github.com/rs-coop/QuasiNewton.jl"
 note: "A collection of Newton-type optimization algorithms implemented in Julia."
